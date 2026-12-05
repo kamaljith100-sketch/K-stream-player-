@@ -297,6 +297,8 @@ jobs:
               private lateinit var spinner: Spinner
 
               private val BG = Color.parseColor("#0D1117")
+              private val CARD = Color.parseColor("#161B26")
+              private val BORDER = Color.parseColor("#2D3340")
               private val MUTED = Color.parseColor("#8B949E")
               private val ACCENT = Color.parseColor("#6B8CFF")
               private val MATCH = ViewGroup.LayoutParams.MATCH_PARENT
@@ -492,6 +494,9 @@ jobs:
               }
           }
           EOF
+          test "$(wc -l < $D/MainActivity.kt)" -eq 236 || { echo "MainActivity.kt incomplete - paste the full main.yml again"; exit 1; }
+          grep -q 'private val CARD' $D/MainActivity.kt
+          grep -q 'private val BORDER' $D/MainActivity.kt
       - name: Build
         working-directory: StreamPlayer
         run: gradle assembleDebug --no-daemon
