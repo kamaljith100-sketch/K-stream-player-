@@ -497,6 +497,54 @@ jobs:
           test "$(wc -l < $D/MainActivity.kt)" -eq 236 || { echo "MainActivity.kt incomplete - paste the full main.yml again"; exit 1; }
           grep -q 'private val CARD' $D/MainActivity.kt
           grep -q 'private val BORDER' $D/MainActivity.kt
+      - name: App name and torrent fixes
+        run: |
+          D=StreamPlayer/app/src/main/java/com/example/streamplayer
+          M=StreamPlayer/app/src/main/AndroidManifest.xml
+          sed -i 's/android:label="StreamPlayer"/android:label="K- stream torrent movies"/' $M
+          grep -q 'K- stream torrent movies' $M
+          sed -i 's/catch (e: Exception)/catch (e: Throwable)/' $D/PlayerActivity.kt
+          python3 - <<'PY'
+          import re
+          p = "StreamPlayer/app/src/main/java/com/example/streamplayer/TorrentStreamer.kt"
+          s = open(p, encoding="utf-8").read()
+          new = r"""val extraTrackers = listOf(
+                  "udp://tracker.opentrackr.org:1337/announce",
+                  "udp://open.tracker.cl:1337/announce",
+                  "udp://tracker.openbittorrent.com:6969/announce",
+                  "udp://open.stealth.si:80/announce",
+                  "udp://exodus.desync.com:6969/announce",
+                  "udp://tracker.torrent.eu.org:451/announce",
+                  "udp://explodie.org:6969/announce",
+                  "udp://tracker.dler.org:6969/announce",
+                  "udp://opentracker.i2p.rocks:6969/announce"
+              )
+              val magnet = buildString {
+                  append("magnet:?xt=urn:btih:").append(item.infoHash)
+                  (item.trackers + extraTrackers).distinct().forEach { append("&tr=").append(URLEncoder.encode(it, "UTF-8")) }
+              }
+
+              status("Metadata എടുക്കുന്നു…")
+              var meta: ByteArray? = null
+              var failure: Throwable? = null
+              val fetcher = Thread {
+                  try { meta = sm.fetchMagnet(magnet, 150, dir) } catch (e: Throwable) { failure = e }
+              }
+              fetcher.start()
+              var sec = 0
+              while (fetcher.isAlive) {
+                  Thread.sleep(1000)
+                  sec++
+                  status("Metadata എടുക്കുന്നു… ${sec}s")
+              }
+              failure?.let { throw it }
+              val data: ByteArray = meta ?: error("Metadata timeout (peers കിട്ടിയില്ല) - മറ്റൊരു stream ശ്രമിക്കൂ")
+              val ti = TorrentInfo.bdecode(data)"""
+          out, n = re.subn(r"val magnet = buildString \{.*?val ti = TorrentInfo\.bdecode\(data\)", lambda m: new, s, count=1, flags=re.S)
+          assert n == 1, "TorrentStreamer patch failed"
+          open(p, "w", encoding="utf-8").write(out)
+          PY
+          grep -q 'fetcher.start' $D/TorrentStreamer.kt
       - name: Build
         working-directory: StreamPlayer
         run: gradle assembleDebug --no-daemon
