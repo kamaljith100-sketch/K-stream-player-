@@ -16,6 +16,253 @@ jobs:
       - uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: '8.9'
+                - name: Poster grid UI
+        run: |
+          D=StreamPlayer/app/src/main/java/com/example/streamplayer
+          sed -i 's/data class Meta(val id: String, val type: String, val name: String)/data class Meta(val id: String, val type: String, val name: String, val poster: String? = null)/' $D/Api.kt
+          sed -i 's/Meta(o.getString("id"), type, o.optString("name"))/Meta(o.getString("id"), type, o.optString("name"), o.optString("poster").ifBlank { null })/' $D/Api.kt
+          grep -q 'val poster' $D/Api.kt
+          grep -q 'optString("poster")' $D/Api.kt
+          sed -i '/okhttp3:okhttp:4.12.0/a\    implementation("io.coil-kt:coil:2.7.0")' StreamPlayer/app/build.gradle.kts
+          grep -q 'coil' StreamPlayer/app/build.gradle.kts
+          cat > $D/MainActivity.kt <<'EOF'
+          package com.example.streamplayer
+
+          import android.content.Intent
+          import android.graphics.Color
+          import android.graphics.drawable.ColorDrawable
+          import android.graphics.drawable.GradientDrawable
+          import android.os.Bundle
+          import android.text.TextUtils
+          import android.view.Gravity
+          import android.view.KeyEvent
+          import android.view.View
+          import android.view.ViewGroup
+          import android.view.ViewOutlineProvider
+          import android.view.inputmethod.EditorInfo
+          import android.widget.*
+          import androidx.appcompat.app.AppCompatActivity
+          import androidx.lifecycle.lifecycleScope
+          import coil.load
+          import kotlinx.coroutines.Dispatchers
+          import kotlinx.coroutines.launch
+          import kotlinx.coroutines.withContext
+
+          class MainActivity : AppCompatActivity() {
+
+              private val catalogs = listOf(
+                  Triple("Trending Movies", "movie", "trending-movies"),
+                  Triple("Trending Series", "series", "trending-series"),
+                  Triple("Popular Movies", "movie", "popular-movies"),
+                  Triple("Popular Series", "series", "popular-series"),
+                  Triple("Netflix Movies", "movie", "netflix-movies"),
+                  Triple("Netflix Series", "series", "netflix-series"),
+                  Triple("Movies by Language", "movie", "movies-by-language")
+              )
+              private var items: List<Meta> = emptyList()
+              private lateinit var grid: GridView
+              private lateinit var status: TextView
+              private lateinit var search: EditText
+              private lateinit var spinner: Spinner
+
+              private val BG = Color.parseColor("#0D1117")
+              private val CARD = Color.parseColor("#161B26")
+              private val BORDER = Color.parseColor("#2D3340")
+              private val MUTED = Color.parseColor("#8B949E")
+              private val ACCENT = Color.parseColor("#6B8CFF")
+              private val MATCH = ViewGroup.LayoutParams.MATCH_PARENT
+              private val WRAP = ViewGroup.LayoutParams.WRAP_CONTENT
+
+              private fun dp(v: Int) = (v * resources.displayMetrics.density).toInt()
+
+              private fun rounded(fill: Int, radius: Int, stroke: Int? = null) = GradientDrawable().apply {
+                  setColor(fill)
+                  cornerRadius = dp(radius).toFloat()
+                  if (stroke != null) setStroke(dp(1), stroke)
+              }
+
+              private val posterH: Int by lazy {
+                  val w = (resources.displayMetrics.widthPixels - dp(32) - dp(24)) / 3
+                  (w * 1.5f).toInt()
+              }
+
+              override fun onCreate(savedInstanceState: Bundle?) {
+                  super.onCreate(savedInstanceState)
+                  window.statusBarColor = BG
+                  window.navigationBarColor = BG
+
+                  spinner = Spinner(this).apply {
+                      background = null
+                      setPopupBackgroundDrawable(ColorDrawable(CARD))
+                      adapter = object : ArrayAdapter<String>(
+                          this@MainActivity, android.R.layout.simple_spinner_dropdown_item, catalogs.map { it.first }
+                      ) {
+                          private fun style(v: View, right: Int): View {
+                              (v as TextView).apply {
+                                  setTextColor(Color.WHITE)
+                                  textSize = 16f
+                                  isSingleLine = true
+                                  ellipsize = TextUtils.TruncateAt.END
+                                  setPadding(dp(14), dp(14), dp(right), dp(14))
+                              }
+                              return v
+                          }
+                          override fun getView(position: Int, convertView: View?, parent: ViewGroup): View =
+                              style(super.getView(position, convertView, parent), 32)
+                          override fun getDropDownView(position: Int, convertView: View?, parent: ViewGroup): View {
+                              val v = style(super.getDropDownView(position, convertView, parent), 14)
+                              v.setBackgroundColor(CARD)
+                              return v
+                          }
+                      }
+                  }
+                  val spinnerBox = FrameLayout(this).apply {
+                      background = rounded(CARD, 12, BORDER)
+                      addView(spinner, FrameLayout.LayoutParams(MATCH, WRAP))
+                      addView(
+                          TextView(this@MainActivity).apply {
+                              text = "\u25BE"
+                              setTextColor(MUTED)
+                              textSize = 18f
+                          },
+                          FrameLayout.LayoutParams(WRAP, WRAP, Gravity.END or Gravity.CENTER_VERTICAL).apply { marginEnd = dp(14) }
+                      )
+                  }
+
+                  search = EditText(this).apply {
+                      hint = "Search..."
+                      setHintTextColor(MUTED)
+                      setTextColor(Color.WHITE)
+                      textSize = 16f
+                      background = rounded(CARD, 12, BORDER)
+                      setPadding(dp(16), dp(14), dp(16), dp(14))
+                      imeOptions = EditorInfo.IME_ACTION_SEARCH
+                      setSingleLine()
+                  }
+
+                  val row = LinearLayout(this).apply {
+                      orientation = LinearLayout.HORIZONTAL
+                      gravity = Gravity.CENTER_VERTICAL
+                      addView(spinnerBox, LinearLayout.LayoutParams(0, WRAP, 1f))
+                      addView(search, LinearLayout.LayoutParams(0, WRAP, 1f).apply { marginStart = dp(10) })
+                  }
+
+                  val searchBtn = Button(this).apply {
+                      text = "Search"
+                      isAllCaps = false
+                      textSize = 18f
+                      setTextColor(Color.WHITE)
+                      background = rounded(ACCENT, 12)
+                      setPadding(dp(24), dp(10), dp(24), dp(10))
+                      setOnClickListener { load(search.text.toString()) }
+                  }
+
+                  val header = LinearLayout(this).apply {
+                      orientation = LinearLayout.VERTICAL
+                      setPadding(dp(16), dp(16), dp(16), dp(12))
+                      addView(row, LinearLayout.LayoutParams(MATCH, WRAP))
+                      addView(searchBtn, LinearLayout.LayoutParams(WRAP, WRAP).apply { topMargin = dp(12) })
+                  }
+
+                  val divider = View(this).apply { setBackgroundColor(BORDER) }
+
+                  status = TextView(this).apply {
+                      setTextColor(MUTED)
+                      textSize = 15f
+                      setPadding(dp(16), dp(12), dp(16), dp(4))
+                  }
+
+                  grid = GridView(this).apply {
+                      numColumns = 3
+                      horizontalSpacing = dp(12)
+                      verticalSpacing = dp(12)
+                      setPadding(dp(16), dp(12), dp(16), dp(16))
+                      clipToPadding = false
+                      setSelector(ColorDrawable(Color.TRANSPARENT))
+                      isVerticalScrollBarEnabled = false
+                      stretchMode = GridView.STRETCH_COLUMN_WIDTH
+                  }
+
+                  val root = LinearLayout(this).apply {
+                      orientation = LinearLayout.VERTICAL
+                      setBackgroundColor(BG)
+                      addView(header, LinearLayout.LayoutParams(MATCH, WRAP))
+                      addView(divider, LinearLayout.LayoutParams(MATCH, dp(1)))
+                      addView(status, LinearLayout.LayoutParams(MATCH, WRAP))
+                      addView(grid, LinearLayout.LayoutParams(MATCH, 0, 1f))
+                  }
+                  setContentView(root)
+
+                  spinner.onItemSelectedListener = object : AdapterView.OnItemSelectedListener {
+                      override fun onItemSelected(p: AdapterView<*>?, v: View?, pos: Int, id: Long) { load(null) }
+                      override fun onNothingSelected(p: AdapterView<*>?) {}
+                  }
+                  search.setOnEditorActionListener { _, action, e ->
+                      if (action == EditorInfo.IME_ACTION_SEARCH || e?.keyCode == KeyEvent.KEYCODE_ENTER) {
+                          load(search.text.toString()); true
+                      } else false
+                  }
+                  grid.setOnItemClickListener { _, _, pos, _ ->
+                      val m = items[pos]
+                      startActivity(Intent(this, DetailActivity::class.java)
+                          .putExtra("id", m.id).putExtra("type", m.type).putExtra("name", m.name))
+                  }
+              }
+
+              private fun load(query: String?) {
+                  val (_, type, catId) = catalogs[spinner.selectedItemPosition]
+                  val id = if (!query.isNullOrBlank()) (if (type == "movie") "popular-movies" else "popular-series") else catId
+                  status.text = "Loading..."
+                  lifecycleScope.launch {
+                      try {
+                          items = withContext(Dispatchers.IO) { Api.catalog(type, id, query) }
+                          grid.adapter = PosterAdapter(items)
+                          status.text = "${items.size} items"
+                      } catch (e: Exception) { status.text = "Error: ${e.message}" }
+                  }
+              }
+
+              private inner class PosterAdapter(private val data: List<Meta>) : BaseAdapter() {
+                  override fun getCount() = data.size
+                  override fun getItem(position: Int): Any = data[position]
+                  override fun getItemId(position: Int) = position.toLong()
+
+                  private fun buildCard(): LinearLayout {
+                      val card = LinearLayout(this@MainActivity).apply {
+                          orientation = LinearLayout.VERTICAL
+                          background = rounded(CARD, 16)
+                          clipToOutline = true
+                          outlineProvider = ViewOutlineProvider.BACKGROUND
+                      }
+                      val poster = ImageView(this@MainActivity).apply {
+                          scaleType = ImageView.ScaleType.CENTER_CROP
+                          setBackgroundColor(BORDER)
+                      }
+                      val title = TextView(this@MainActivity).apply {
+                          setTextColor(Color.WHITE)
+                          textSize = 15f
+                          minLines = 2
+                          maxLines = 2
+                          ellipsize = TextUtils.TruncateAt.END
+                          setPadding(dp(10), dp(10), dp(10), dp(12))
+                      }
+                      card.addView(poster, LinearLayout.LayoutParams(MATCH, posterH))
+                      card.addView(title, LinearLayout.LayoutParams(MATCH, WRAP))
+                      return card
+                  }
+
+                  override fun getView(position: Int, convertView: View?, parent: ViewGroup): View {
+                      val card = (convertView as? LinearLayout) ?: buildCard()
+                      val poster = card.getChildAt(0) as ImageView
+                      val title = card.getChildAt(1) as TextView
+                      val m = data[position]
+                      title.text = m.name
+                      poster.load(m.poster) { crossfade(true) }
+                      return card
+                  }
+              }
+          }
+          EOF
       - name: Unpack project
         run: |
           cat <<'EOF' | base64 -d > project.zip
