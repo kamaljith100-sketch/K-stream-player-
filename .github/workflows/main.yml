@@ -551,7 +551,11 @@ jobs:
           M=StreamPlayer/app/src/main
           D=$M/java/com/example/streamplayer
           mkdir -p $M/res/drawable-nodpi
-          cp splash_banner.jpg $M/res/drawable-nodpi/splash_banner.jpg
+          IMG=$(find . -path ./.git -prune -o -path ./StreamPlayer -prune -o -type f \( -iname '*.jpg' -o -iname '*.jpeg' -o -iname '*.png' \) -print | head -1)
+          echo "Using image: $IMG"
+          test -n "$IMG"
+          EXT=$(echo "${IMG##*.}" | tr 'A-Z' 'a-z')
+          cp "$IMG" "$M/res/drawable-nodpi/splash_banner.$EXT"
           cat > $D/SplashActivity.kt <<'EOF'
           package com.example.streamplayer
 
