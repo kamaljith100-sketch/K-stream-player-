@@ -355,9 +355,17 @@ jobs:
           import androidx.appcompat.app.AppCompatActivity
           import androidx.lifecycle.lifecycleScope
           import coil.load
+           import kotlinx.coroutines.CancellationException
           import kotlinx.coroutines.Dispatchers
+           import kotlinx.coroutines.Job
+           import kotlinx.coroutines.async
+           import kotlinx.coroutines.awaitAll
+           import kotlinx.coroutines.coroutineScope
           import kotlinx.coroutines.launch
           import kotlinx.coroutines.withContext
+           import kotlinx.coroutines.sync.Semaphore
+           import kotlinx.coroutines.sync.withPermit
+           import java.util.concurrent.ConcurrentHashMap
           
           class MainActivity : AppCompatActivity() {
           
@@ -378,14 +386,32 @@ jobs:
                   "English" to "English",
                   "Hindi" to "हिन्दी"
               )
+               private val qualityChoices = listOf(
+                   null to "എല്ലാം",
+                   "4K" to "4K",
+                   "1080p" to "1080p",
+                   "720p" to "720p"
+               )
+               private val audioChoices = listOf(
+                   null to "എല്ലാം",
+                   "5.1" to "5.1",
+                   "Atmos" to "Dolby Atmos"
+               )
           
               private var selectedLanguage: String? = null
+               private var selectedQuality: String? = null
+               private var selectedAudio: String? = null
               private var items: List<Meta> = emptyList()
+               private var loadingJob: Job? = null
+               private var loadGeneration = 0
+               private val streamLabelCache = ConcurrentHashMap<String, List<String>>()
               private lateinit var grid: GridView
               private lateinit var status: TextView
               private lateinit var search: EditText
               private lateinit var spinner: Spinner
               private lateinit var languageRow: LinearLayout
+               private lateinit var qualityRow: LinearLayout
+               private lateinit var audioRow: LinearLayout
           
               private val bg = Color.parseColor("#0B0D10")
               private val card = Color.parseColor("#171A20")
@@ -505,6 +531,44 @@ jobs:
                       addView(languageRow, ViewGroup.LayoutParams(wrap, wrap))
                   }
                   renderLanguageChips()
+
+                   val qualityTitle = TextView(this).apply {
+                       text = "Video quality"
+                       setTextColor(Color.WHITE)
+                       textSize = 15f
+                       setTypeface(typeface, android.graphics.Typeface.BOLD)
+                       setPadding(dp(16), dp(2), dp(16), dp(6))
+                   }
+                   qualityRow = LinearLayout(this).apply {
+                       orientation = LinearLayout.HORIZONTAL
+                       gravity = Gravity.CENTER_VERTICAL
+                   }
+                   val qualityScroll = HorizontalScrollView(this).apply {
+                       isHorizontalScrollBarEnabled = false
+                       clipToPadding = false
+                       setPadding(dp(16), 0, dp(16), dp(8))
+                       addView(qualityRow, ViewGroup.LayoutParams(wrap, wrap))
+                   }
+                   renderQualityChips()
+
+                   val audioTitle = TextView(this).apply {
+                       text = "Audio"
+                       setTextColor(Color.WHITE)
+                       textSize = 15f
+                       setTypeface(typeface, android.graphics.Typeface.BOLD)
+                       setPadding(dp(16), dp(2), dp(16), dp(6))
+                   }
+                   audioRow = LinearLayout(this).apply {
+                       orientation = LinearLayout.HORIZONTAL
+                       gravity = Gravity.CENTER_VERTICAL
+                   }
+                   val audioScroll = HorizontalScrollView(this).apply {
+                       isHorizontalScrollBarEnabled = false
+                       clipToPadding = false
+                       setPadding(dp(16), 0, dp(16), dp(8))
+                       addView(audioRow, ViewGroup.LayoutParams(wrap, wrap))
+                   }
+                   renderAudioChips()
           
                   status = TextView(this).apply {
                       setTextColor(muted)
@@ -530,6 +594,10 @@ jobs:
                       addView(searchRow, LinearLayout.LayoutParams(match, wrap))
                       addView(languageTitle, LinearLayout.LayoutParams(match, wrap))
                       addView(languageScroll, LinearLayout.LayoutParams(match, wrap))
+                       addView(qualityTitle, LinearLayout.LayoutParams(match, wrap))
+                       addView(qualityScroll, LinearLayout.LayoutParams(match, wrap))
+                       addView(audioTitle, LinearLayout.LayoutParams(match, wrap))
+                       addView(audioScroll, LinearLayout.LayoutParams(match, wrap))
                       addView(status, LinearLayout.LayoutParams(match, wrap))
                       addView(grid, LinearLayout.LayoutParams(match, 0, 1f))
                   }
@@ -580,6 +648,66 @@ jobs:
                       languageRow.addView(chip, LinearLayout.LayoutParams(wrap, wrap).apply { marginEnd = dp(8) })
                   }
               }
+
+               private fun renderFilterChips(
+                   row: LinearLayout,
+                   choices: List<Pair<String?, String>>,
+                   selected: String?,
+                   onSelected: (String?) -> Unit
+               ) {
+                   row.removeAllViews()
+                   choices.forEach { (value, label) ->
+                       val active = value == selected
+                       val chip = TextView(this).apply {
+                           text = label
+                           setTextColor(if (active) Color.BLACK else Color.WHITE)
+                           textSize = 13f
+                           gravity = Gravity.CENTER
+                           setPadding(dp(13), dp(8), dp(13), dp(8))
+                           background = rounded(if (active) accent else card, 22, if (active) accent else border)
+                           isClickable = true
+                           isFocusable = true
+                           setOnClickListener { onSelected(value) }
+                       }
+                       row.addView(chip, LinearLayout.LayoutParams(wrap, wrap).apply { marginEnd = dp(8) })
+                   }
+               }
+
+               private fun renderQualityChips() {
+                   renderFilterChips(qualityRow, qualityChoices, selectedQuality) { value ->
+                       selectedQuality = value
+                       renderQualityChips()
+                       load(search.text.toString())
+                   }
+               }
+
+               private fun renderAudioChips() {
+                   renderFilterChips(audioRow, audioChoices, selectedAudio) { value ->
+                       selectedAudio = value
+                       renderAudioChips()
+                       load(search.text.toString())
+                   }
+               }
+
+               private data class SourceFilterResult(val item: Meta?, val checked: Boolean)
+
+               private fun matchesSelectedStream(label: String, quality: String?, audio: String?): Boolean {
+                   val normalized = label.lowercase()
+                   val qualityMatches = when (quality) {
+                       null -> true
+                       "4K" -> Regex("""\b(?:4k|2160p?|uhd)\b""").containsMatchIn(normalized)
+                       "1080p" -> Regex("""\b1080p?\b""").containsMatchIn(normalized)
+                       "720p" -> Regex("""\b720p?\b""").containsMatchIn(normalized)
+                       else -> false
+                   }
+                   val audioMatches = when (audio) {
+                       null -> true
+                       "5.1" -> Regex("""\b5[ ._-]?1(?:ch)?\b""").containsMatchIn(normalized)
+                       "Atmos" -> Regex("""\b(?:dolby\s+)?atmos\b""").containsMatchIn(normalized)
+                       else -> false
+                   }
+                   return qualityMatches && audioMatches
+               }
           
               private fun load(query: String?) {
                   val (_, baseType, baseCatalog) = catalogs[spinner.selectedItemPosition]
@@ -608,21 +736,68 @@ jobs:
                       }
                   }
           
-                  status.text = if (selectedLanguage == "Malayalam" || selectedLanguage == "Tamil") {
-                      "Searching $selectedLanguage titles…"
-                  } else {
-                      "Loading…"
-                  }
-                  lifecycleScope.launch {
+                   val quality = selectedQuality
+                   val audio = selectedAudio
+                   val generation = ++loadGeneration
+                   loadingJob?.cancel()
+                   val filteringSources = quality != null || audio != null
+                   status.text = if (filteringSources) {
+                       "Checking available streams for ${quality ?: "any quality"} • ${audio ?: "any audio"}…"
+                   } else if (selectedLanguage == "Malayalam" || selectedLanguage == "Tamil") {
+                       "Searching $selectedLanguage titles…"
+                   } else {
+                       "Loading…"
+                   }
+                   loadingJob = lifecycleScope.launch {
                       try {
-                          items = withContext(Dispatchers.IO) {
+                           val catalogItems = withContext(Dispatchers.IO) {
                               Api.catalog(type, catalog, searchQuery, languageFilter)
                                   .sortedByDescending { releaseYear(it.releaseInfo) }
                           }
-                          grid.adapter = PosterAdapter(items)
-                          status.text = "${items.size} titles • newest first"
+                           if (generation != loadGeneration) return@launch
+                           var checkedSources = 0
+                           val displayItems = if (!filteringSources) {
+                               catalogItems
+                           } else {
+                               val semaphore = Semaphore(4)
+                               val checked = coroutineScope {
+                                   catalogItems.map { item ->
+                                       async(Dispatchers.IO) {
+                                           semaphore.withPermit {
+                                               try {
+                                                   val imdb = Api.imdbId(item.type, item.id)
+                                                   val videoId = if (item.type == "series") "$imdb:1:1" else imdb
+                                                   val cacheKey = "${item.type}:$videoId"
+                                                   val labels = streamLabelCache[cacheKey] ?: Api.streams(item.type, videoId)
+                                                       .map { it.label }
+                                                       .also { streamLabelCache[cacheKey] = it }
+                                                   SourceFilterResult(
+                                                       item.takeIf { labels.any { matchesSelectedStream(it, quality, audio) } },
+                                                       true
+                                                   )
+                                               } catch (e: CancellationException) {
+                                                   throw e
+                                               } catch (_: Exception) {
+                                                   SourceFilterResult(null, false)
+                                               }
+                                           }
+                                       }
+                                   }.awaitAll()
+                               }
+                               checkedSources = checked.count { it.checked }
+                               checked.mapNotNull { it.item }
+                           }
+                           if (generation != loadGeneration) return@launch
+                           items = displayItems
+                           grid.adapter = PosterAdapter(items)
+                           status.text = when {
+                               !filteringSources -> "${items.size} titles • newest first"
+                               items.isNotEmpty() -> "${items.size} titles • matching source formats"
+                               checkedSources == 0 -> "Could not check sources. Try again or choose another category."
+                               else -> "No matching source formats in these titles. Try another catalog."
+                           }
                       } catch (e: Exception) {
-                          status.text = "Could not load titles: ${e.message}"
+                           if (generation == loadGeneration) status.text = "Could not load titles: ${e.message}"
                       }
                   }
               }
@@ -670,6 +845,9 @@ jobs:
           test -s $D/MainActivity.kt
           grep -q 'languageChoices' $D/MainActivity.kt
           grep -q 'selectedLanguage' $D/MainActivity.kt
+           grep -q 'qualityChoices' $D/MainActivity.kt
+           grep -q 'audioChoices' $D/MainActivity.kt
+           grep -q 'matchesSelectedStream' $D/MainActivity.kt
           grep -q 'PosterAdapter' $D/MainActivity.kt
       - name: App name and torrent fixes
         run: |
