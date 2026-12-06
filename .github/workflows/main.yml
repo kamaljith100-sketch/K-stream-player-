@@ -498,7 +498,7 @@ jobs:
           test "$(wc -l < $D/MainActivity.kt)" -eq 236 || { echo "MainActivity.kt incomplete - paste the full main.yml again"; exit 1; }
           grep -q 'private val CARD' $D/MainActivity.kt
           grep -q 'private val BORDER' $D/MainActivity.kt
-          - name: App name and torrent fixes
+      - name: App name and torrent fixes
         run: |
           D=StreamPlayer/app/src/main/java/com/example/streamplayer
           M=StreamPlayer/app/src/main/AndroidManifest.xml
