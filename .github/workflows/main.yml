@@ -513,6 +513,14 @@ jobs:
                       selectCatalog(0, true)
                   }
                   quickSection.second.addView(latest, LinearLayout.LayoutParams(match, dp(42)))
+                  val malayalamMovies = actionButton("Malayalam Movie", false) {
+                      runCatching {
+                          startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://dvdplay.support/Malayalam_2026.html")))
+                      }.onFailure {
+                          Toast.makeText(this, "Unable to open Malayalam movies", Toast.LENGTH_SHORT).show()
+                      }
+                  }
+                  quickSection.second.addView(malayalamMovies, LinearLayout.LayoutParams(match, dp(42)).apply { topMargin = dp(8) })
                   languageRow = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
                   renderLanguageChips()
                   quickSection.second.addView(languageRow, LinearLayout.LayoutParams(match, wrap).apply { topMargin = dp(8) })
