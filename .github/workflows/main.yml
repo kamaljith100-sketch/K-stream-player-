@@ -657,6 +657,13 @@ jobs:
                       }
                       if (group.size == 1) {
                           row.addView(View(this), LinearLayout.LayoutParams(0, dp(42), 1f).apply { marginStart = dp(8) })
+                      }
+                      target.addView(row, LinearLayout.LayoutParams(match, wrap).apply {
+                          if (rowIndex > 0) topMargin = dp(8)
+                      })
+                  }
+              }
+              
               private fun renderLanguageChips() {
                   if (!::languageRow.isInitialized) return
                   addActionRows(languageRow, languageChoices.map { (language, label) ->
@@ -672,13 +679,6 @@ jobs:
                               renderLanguageChips()
                               load(search.text.toString(), true)
                           }
-                      }
-                  })
-              }
-                      Triple(label, language == selectedLanguage) {
-                          selectedLanguage = language
-                          renderLanguageChips()
-                          load(search.text.toString(), true)
                       }
                   })
               }
