@@ -577,7 +577,7 @@ jobs:
                   }
                   content.addView(status, LinearLayout.LayoutParams(match, wrap))
                   content.addView(grid, LinearLayout.LayoutParams(match, dp(4)))
-                  page.addView(content, ScrollView.LayoutParams(match, wrap))
+                  page.addView(content, FrameLayout.LayoutParams(match, wrap))
                   setContentView(page)
               
                   search.setOnEditorActionListener { _, action, event ->
