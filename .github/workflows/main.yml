@@ -389,11 +389,11 @@ jobs:
                   "English" to "English"
               )
               private val languageLinks = mapOf(
-                  "Malayalam" to "https://www.1tamilmv.fr/index.php?/forums/forum/36-web-hd-itunes-hd-bluray/",
-                  "Tamil" to "https://www.1tamilmv.fr/index.php?/forums/forum/11-web-hd-itunes-hd-bluray/",
+                  "Malayalam" to "https://dvdplay.support/Malayalam-full-movies-download/",
+                  "Tamil" to "https://dvdplay.support/Tamil-full-movies-download/",
                   "Hindi" to "https://www.1tamilmv.fr/index.php?/forums/forum/58-web-hd-itunes-hd-bluray/",
-                  "English" to "https://www.1tamilmv.fr/index.php?/forums/forum/49-web-hd-itunes-hd-bluray/",
-                  "Telugu" to "https://www.1tamilmv.fr/index.php?/forums/forum/24-web-hd-itunes-hd-bluray/"
+                  "English" to "https://dvdplay.support/English-full-movies-download/",
+                  "Telugu" to "https://dvdplay.support/Telugu-full-movies-download/"
               )
                private val qualityChoices = listOf(
                    null to "എല്ലാം",
