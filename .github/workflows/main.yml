@@ -380,20 +380,21 @@ jobs:
                   Triple("Netflix Series", "series", "netflix-series")
               )
               private val languageChoices = listOf(
-                  null to "എല്ലാം",
-                  "Malayalam" to "മലയാളം",
-                  "Tamil" to "தமிழ்",
-                  "English" to "English",
-                  "Hindi" to "हिन्दी"
+                  "Malayalam" to "Malayalam",
+                  "Tamil" to "Tamil",
+                  "Telugu" to "Telugu",
+                  "Hindi" to "Hindi",
+                  "Kannada" to "Kannada",
+                  "English" to "English"
               )
                private val qualityChoices = listOf(
-                   null to "എല്ലാം",
+                   null to "à´à´²àµà´²à´¾à´",
                    "4K" to "4K",
                    "1080p" to "1080p",
                    "720p" to "720p"
                )
                private val audioChoices = listOf(
-                   null to "എല്ലാം",
+                   null to "à´à´²àµà´²à´¾à´",
                    "5.1" to "5.1",
                    "Atmos" to "Dolby Atmos"
                )
@@ -408,16 +409,19 @@ jobs:
               private lateinit var grid: GridView
               private lateinit var status: TextView
               private lateinit var search: EditText
-              private lateinit var spinner: Spinner
+              private var selectedCatalogIndex = 0
               private lateinit var languageRow: LinearLayout
+              private lateinit var catalogRow: LinearLayout
+              private lateinit var bookmarkCountView: TextView
+              private lateinit var bookmarkContent: LinearLayout
                private lateinit var qualityRow: LinearLayout
                private lateinit var audioRow: LinearLayout
           
-              private val bg = Color.parseColor("#0B0D10")
-              private val card = Color.parseColor("#171A20")
-              private val border = Color.parseColor("#303640")
-              private val muted = Color.parseColor("#A7ADB8")
-              private val accent = Color.parseColor("#13C8E8")
+              private val bg = Color.parseColor("#09090C")
+              private val card = Color.parseColor("#333238")
+              private val border = Color.parseColor("#45434D")
+              private val muted = Color.parseColor("#B7B5C0")
+              private val accent = Color.parseColor("#12C8E3")
               private val match = ViewGroup.LayoutParams.MATCH_PARENT
               private val wrap = ViewGroup.LayoutParams.WRAP_CONTENT
           
@@ -441,215 +445,272 @@ jobs:
                   super.onCreate(savedInstanceState)
                   window.statusBarColor = bg
                   window.navigationBarColor = bg
-          
-                  val title = TextView(this).apply {
-                      text = "K Stream Player"
-                      setTextColor(Color.WHITE)
-                      textSize = 24f
-                      setTypeface(typeface, android.graphics.Typeface.BOLD)
-                      setPadding(dp(16), dp(18), dp(16), dp(14))
+              
+                  val page = ScrollView(this).apply { clipToPadding = false }
+                  val content = LinearLayout(this).apply {
+                      orientation = LinearLayout.VERTICAL
+                      setPadding(dp(16), dp(10), dp(16), dp(24))
+                      setBackgroundColor(bg)
                   }
-          
-                  spinner = Spinner(this).apply {
-                      background = rounded(card, 12, border)
-                      setPopupBackgroundDrawable(ColorDrawable(card))
-                      adapter = object : ArrayAdapter<String>(
-                          this@MainActivity,
-                          android.R.layout.simple_spinner_dropdown_item,
-                          catalogs.map { it.first }
-                      ) {
-                          private fun style(view: View, rightPadding: Int): View {
-                              (view as TextView).apply {
-                                  setTextColor(Color.WHITE)
-                                  textSize = 14f
-                                  isSingleLine = true
-                                  ellipsize = TextUtils.TruncateAt.END
-                                  setPadding(dp(12), dp(12), dp(rightPadding), dp(12))
-                              }
-                              return view
-                          }
-                          override fun getView(position: Int, convertView: View?, parent: ViewGroup): View =
-                              style(super.getView(position, convertView, parent), dp(32))
-                          override fun getDropDownView(position: Int, convertView: View?, parent: ViewGroup): View {
-                              return style(super.getDropDownView(position, convertView, parent), dp(12)).apply {
-                                  setBackgroundColor(card)
-                              }
-                          }
-                      }
+                  val brand = LinearLayout(this).apply {
+                      orientation = LinearLayout.VERTICAL
+                      gravity = Gravity.CENTER
+                      setPadding(0, dp(4), 0, dp(18))
                   }
+                  val logo = ImageView(this).apply {
+                      scaleType = ImageView.ScaleType.FIT_CENTER
+                      val logoId = resources.getIdentifier("splash_banner", "drawable", packageName)
+                      if (logoId != 0) setImageResource(logoId)
+                  }
+                  val logoId = resources.getIdentifier("splash_banner", "drawable", packageName)
+                  if (logoId != 0) {
+                      brand.addView(logo, LinearLayout.LayoutParams(dp(180), dp(76)))
+                  } else {
+                      brand.addView(TextView(this).apply {
+                          text = "K-Stream Player"
+                          setTextColor(Color.WHITE)
+                          textSize = 24f
+                          setTypeface(typeface, android.graphics.Typeface.BOLD)
+                          gravity = Gravity.CENTER
+                      }, LinearLayout.LayoutParams(match, dp(76)))
+                  }
+                  content.addView(brand, LinearLayout.LayoutParams(match, wrap))
+              
                   search = EditText(this).apply {
                       hint = "Search movies and series"
                       setHintTextColor(muted)
                       setTextColor(Color.WHITE)
                       textSize = 15f
-                      background = rounded(card, 12, border)
-                      setPadding(dp(14), dp(12), dp(14), dp(12))
+                      background = rounded(Color.parseColor("#111217"), 12, border)
+                      setPadding(dp(14), dp(13), dp(14), dp(13))
                       imeOptions = EditorInfo.IME_ACTION_SEARCH
                       setSingleLine()
                   }
-                  val searchButton = TextView(this).apply {
-                      text = "Search"
-                      setTextColor(Color.BLACK)
-                      textSize = 15f
-                      gravity = Gravity.CENTER
-                      setPadding(dp(16), dp(12), dp(16), dp(12))
-                      background = rounded(accent, 12)
-                      isClickable = true
-                      isFocusable = true
-                      setOnClickListener { load(search.text.toString()) }
-                  }
-          
-                  val sourceRow = LinearLayout(this).apply {
-                      orientation = LinearLayout.HORIZONTAL
-                      gravity = Gravity.CENTER_VERTICAL
-                      setPadding(dp(16), 0, dp(16), dp(10))
-                      addView(spinner, LinearLayout.LayoutParams(0, wrap, 1f))
-                  }
+                  val searchButton = actionButton("Go", false) { load(search.text.toString()) }
                   val searchRow = LinearLayout(this).apply {
                       orientation = LinearLayout.HORIZONTAL
                       gravity = Gravity.CENTER_VERTICAL
-                      setPadding(dp(16), 0, dp(16), dp(12))
-                      addView(search, LinearLayout.LayoutParams(0, wrap, 1f))
-                      addView(searchButton, LinearLayout.LayoutParams(wrap, wrap).apply { marginStart = dp(8) })
+                      addView(search, LinearLayout.LayoutParams(0, dp(52), 1f))
+                      addView(searchButton, LinearLayout.LayoutParams(dp(58), dp(48)).apply { marginStart = dp(8) })
                   }
-          
-                  val languageTitle = TextView(this).apply {
-                      text = "Browse by language"
+                  content.addView(searchRow, LinearLayout.LayoutParams(match, wrap).apply {
+                      leftMargin = dp(8); rightMargin = dp(8); bottomMargin = dp(16)
+                  })
+              
+                  val quickSection = sectionCard("Quick links")
+                  val latest = actionButton("New releases", false) {
+                      selectedLanguage = null
+                      renderLanguageChips()
+                      selectCatalog(0)
+                  }
+                  quickSection.second.addView(latest, LinearLayout.LayoutParams(match, dp(42)))
+                  languageRow = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+                  renderLanguageChips()
+                  quickSection.second.addView(languageRow, LinearLayout.LayoutParams(match, wrap).apply { topMargin = dp(8) })
+                  content.addView(quickSection.first, LinearLayout.LayoutParams(match, wrap).apply { bottomMargin = dp(16) })
+              
+                  val categoriesSection = sectionCard("K-Stream categories", "Movies and series")
+                  catalogRow = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+                  renderCatalogButtons()
+                  categoriesSection.second.addView(catalogRow, LinearLayout.LayoutParams(match, wrap))
+                  content.addView(categoriesSection.first, LinearLayout.LayoutParams(match, wrap).apply { bottomMargin = dp(16) })
+              
+                  val filtersSection = sectionCard("Filters", "Choose stream quality and audio")
+                  val qualityTitle = TextView(this).apply {
+                      text = "Video quality"
                       setTextColor(Color.WHITE)
-                      textSize = 16f
+                      textSize = 14f
                       setTypeface(typeface, android.graphics.Typeface.BOLD)
-                      setPadding(dp(16), dp(2), dp(16), dp(8))
                   }
-                  languageRow = LinearLayout(this).apply {
-                      orientation = LinearLayout.HORIZONTAL
-                      gravity = Gravity.CENTER_VERTICAL
-                  }
-                  val languageScroll = HorizontalScrollView(this).apply {
+                  qualityRow = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+                  val qualityScroll = HorizontalScrollView(this).apply {
                       isHorizontalScrollBarEnabled = false
                       clipToPadding = false
-                      setPadding(dp(16), 0, dp(16), dp(12))
-                      addView(languageRow, ViewGroup.LayoutParams(wrap, wrap))
+                      addView(qualityRow, ViewGroup.LayoutParams(wrap, wrap))
                   }
-                  renderLanguageChips()
-
-                   val qualityTitle = TextView(this).apply {
-                       text = "Video quality"
-                       setTextColor(Color.WHITE)
-                       textSize = 15f
-                       setTypeface(typeface, android.graphics.Typeface.BOLD)
-                       setPadding(dp(16), dp(2), dp(16), dp(6))
-                   }
-                   qualityRow = LinearLayout(this).apply {
-                       orientation = LinearLayout.HORIZONTAL
-                       gravity = Gravity.CENTER_VERTICAL
-                   }
-                   val qualityScroll = HorizontalScrollView(this).apply {
-                       isHorizontalScrollBarEnabled = false
-                       clipToPadding = false
-                       setPadding(dp(16), 0, dp(16), dp(8))
-                       addView(qualityRow, ViewGroup.LayoutParams(wrap, wrap))
-                   }
-                   renderQualityChips()
-
-                   val audioTitle = TextView(this).apply {
-                       text = "Audio"
-                       setTextColor(Color.WHITE)
-                       textSize = 15f
-                       setTypeface(typeface, android.graphics.Typeface.BOLD)
-                       setPadding(dp(16), dp(2), dp(16), dp(6))
-                   }
-                   audioRow = LinearLayout(this).apply {
-                       orientation = LinearLayout.HORIZONTAL
-                       gravity = Gravity.CENTER_VERTICAL
-                   }
-                   val audioScroll = HorizontalScrollView(this).apply {
-                       isHorizontalScrollBarEnabled = false
-                       clipToPadding = false
-                       setPadding(dp(16), 0, dp(16), dp(8))
-                       addView(audioRow, ViewGroup.LayoutParams(wrap, wrap))
-                   }
-                   renderAudioChips()
-          
+                  renderQualityChips()
+                  val audioTitle = TextView(this).apply {
+                      text = "Audio"
+                      setTextColor(Color.WHITE)
+                      textSize = 14f
+                      setTypeface(typeface, android.graphics.Typeface.BOLD)
+                  }
+                  audioRow = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+                  val audioScroll = HorizontalScrollView(this).apply {
+                      isHorizontalScrollBarEnabled = false
+                      clipToPadding = false
+                      addView(audioRow, ViewGroup.LayoutParams(wrap, wrap))
+                  }
+                  renderAudioChips()
+                  filtersSection.second.addView(qualityTitle, LinearLayout.LayoutParams(match, wrap))
+                  filtersSection.second.addView(qualityScroll, LinearLayout.LayoutParams(match, wrap).apply { topMargin = dp(6); bottomMargin = dp(12) })
+                  filtersSection.second.addView(audioTitle, LinearLayout.LayoutParams(match, wrap))
+                  filtersSection.second.addView(audioScroll, LinearLayout.LayoutParams(match, wrap).apply { topMargin = dp(6) })
+                  content.addView(filtersSection.first, LinearLayout.LayoutParams(match, wrap).apply { bottomMargin = dp(16) })
+              
+                  val bookmarkSection = sectionCard("Bookmarks")
+                  bookmarkCountView = TextView(this).apply {
+                      setTextColor(accent)
+                      textSize = 14f
+                      gravity = Gravity.END
+                  }
+                  bookmarkContent = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+                  bookmarkSection.second.addView(bookmarkCountView, LinearLayout.LayoutParams(match, wrap))
+                  bookmarkSection.second.addView(bookmarkContent, LinearLayout.LayoutParams(match, wrap).apply { topMargin = dp(6) })
+                  content.addView(bookmarkSection.first, LinearLayout.LayoutParams(match, wrap).apply { bottomMargin = dp(16) })
+              
                   status = TextView(this).apply {
                       setTextColor(muted)
                       textSize = 13f
-                      setPadding(dp(16), dp(4), dp(16), dp(8))
+                      setPadding(dp(4), dp(2), dp(4), dp(8))
                   }
                   grid = GridView(this).apply {
                       numColumns = 3
                       horizontalSpacing = dp(10)
                       verticalSpacing = dp(12)
-                      setPadding(dp(16), dp(4), dp(16), dp(16))
+                      setPadding(dp(4), dp(4), dp(4), dp(16))
                       clipToPadding = false
                       setSelector(ColorDrawable(Color.TRANSPARENT))
                       isVerticalScrollBarEnabled = false
                       stretchMode = GridView.STRETCH_COLUMN_WIDTH
+                      isNestedScrollingEnabled = false
                   }
-          
-                  val root = LinearLayout(this).apply {
-                      orientation = LinearLayout.VERTICAL
-                      setBackgroundColor(bg)
-                      addView(title, LinearLayout.LayoutParams(match, wrap))
-                      addView(sourceRow, LinearLayout.LayoutParams(match, wrap))
-                      addView(searchRow, LinearLayout.LayoutParams(match, wrap))
-                      addView(languageTitle, LinearLayout.LayoutParams(match, wrap))
-                      addView(languageScroll, LinearLayout.LayoutParams(match, wrap))
-                       addView(qualityTitle, LinearLayout.LayoutParams(match, wrap))
-                       addView(qualityScroll, LinearLayout.LayoutParams(match, wrap))
-                       addView(audioTitle, LinearLayout.LayoutParams(match, wrap))
-                       addView(audioScroll, LinearLayout.LayoutParams(match, wrap))
-                      addView(status, LinearLayout.LayoutParams(match, wrap))
-                      addView(grid, LinearLayout.LayoutParams(match, 0, 1f))
-                  }
-                  setContentView(root)
-          
-                  spinner.onItemSelectedListener = object : AdapterView.OnItemSelectedListener {
-                      override fun onItemSelected(parent: AdapterView<*>?, view: View?, position: Int, id: Long) {
-                          load(null)
-                      }
-                      override fun onNothingSelected(parent: AdapterView<*>?) {}
-                  }
+                  content.addView(status, LinearLayout.LayoutParams(match, wrap))
+                  content.addView(grid, LinearLayout.LayoutParams(match, dp(4)))
+                  page.addView(content, ScrollView.LayoutParams(match, wrap))
+                  setContentView(page)
+              
                   search.setOnEditorActionListener { _, action, event ->
                       if (action == EditorInfo.IME_ACTION_SEARCH || event?.keyCode == KeyEvent.KEYCODE_ENTER) {
                           load(search.text.toString())
                           true
                       } else false
                   }
-                  grid.setOnItemClickListener { _, _, position, _ ->
-                      val item = items[position]
-                      startActivity(
-                          Intent(this, DetailActivity::class.java)
-                              .putExtra("id", item.id)
-                              .putExtra("type", item.type)
-                              .putExtra("name", item.name)
-                      )
+                  grid.setOnItemClickListener { _, _, position, _ -> openDetail(items[position]) }
+                  renderBookmarks()
+                  load(null)
+              }
+              
+              private fun sectionCard(title: String, subtitle: String? = null): Pair<LinearLayout, LinearLayout> {
+                  val cardView = LinearLayout(this).apply {
+                      orientation = LinearLayout.VERTICAL
+                      setPadding(dp(16), dp(15), dp(16), dp(16))
+                      background = rounded(card, 18)
                   }
+                  val heading = TextView(this).apply {
+                      text = title
+                      setTextColor(Color.WHITE)
+                      textSize = 18f
+                      setTypeface(typeface, android.graphics.Typeface.BOLD)
+                  }
+                  cardView.addView(heading, LinearLayout.LayoutParams(match, wrap))
+                  if (!subtitle.isNullOrBlank()) {
+                      cardView.addView(TextView(this).apply {
+                          text = subtitle
+                          setTextColor(muted)
+                          textSize = 13f
+                          setPadding(0, dp(3), 0, dp(10))
+                      }, LinearLayout.LayoutParams(match, wrap))
+                  } else {
+                      heading.setPadding(0, 0, 0, dp(12))
+                  }
+                  val body = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+                  cardView.addView(body, LinearLayout.LayoutParams(match, wrap))
+                  return cardView to body
+              }
+              
+              private fun actionButton(label: String, selected: Boolean, action: () -> Unit): TextView = TextView(this).apply {
+                  text = label
+                  setTextColor(Color.parseColor("#06212A"))
+                  textSize = 14f
+                  gravity = Gravity.CENTER
+                  maxLines = 1
+                  ellipsize = TextUtils.TruncateAt.END
+                  setPadding(dp(8), dp(9), dp(8), dp(9))
+                  background = rounded(accent, 26, if (selected) Color.WHITE else null)
+                  isClickable = true
+                  isFocusable = true
+                  setOnClickListener { action() }
+              }
+              
+              private fun addActionRows(target: LinearLayout, actions: List<Triple<String, Boolean, () -> Unit>>) {
+                  target.removeAllViews()
+                  actions.chunked(2).forEachIndexed { rowIndex, group ->
+                      val row = LinearLayout(this).apply {
+                          orientation = LinearLayout.HORIZONTAL
+                          gravity = Gravity.CENTER_VERTICAL
+                      }
+                      group.forEachIndexed { column, item ->
+                          val params = LinearLayout.LayoutParams(0, dp(42), 1f)
+                          if (column > 0) params.marginStart = dp(8)
+                          row.addView(actionButton(item.first, item.second, item.third), params)
+                      }
+                      if (group.size == 1) {
+                          row.addView(View(this), LinearLayout.LayoutParams(0, dp(42), 1f).apply { marginStart = dp(8) })
+                      }
+                      target.addView(row, LinearLayout.LayoutParams(match, wrap).apply {
+                          if (rowIndex > 0) topMargin = dp(8)
+                      })
+                  }
+              }
+              
+              private fun renderLanguageChips() {
+                  if (!::languageRow.isInitialized) return
+                  addActionRows(languageRow, languageChoices.map { (language, label) ->
+                      Triple(label, language == selectedLanguage) {
+                          selectedLanguage = language
+                          renderLanguageChips()
+                          load(search.text.toString())
+                      }
+                  })
+              }
+              
+              private fun renderCatalogButtons() {
+                  if (!::catalogRow.isInitialized) return
+                  addActionRows(catalogRow, catalogs.mapIndexed { index, entry ->
+                      Triple(entry.first, index == selectedCatalogIndex) { selectCatalog(index) }
+                  })
+              }
+              
+              private fun selectCatalog(index: Int) {
+                  selectedCatalogIndex = index.coerceIn(catalogs.indices)
+                  if (::catalogRow.isInitialized) renderCatalogButtons()
+                  load(search.text.toString())
+              }
+              
+              private fun openDetail(item: Meta) {
+                  startActivity(Intent(this, DetailActivity::class.java)
+                      .putExtra("id", item.id)
+                      .putExtra("type", item.type)
+                      .putExtra("name", item.name)
+                      .putExtra("poster", item.poster))
+              }
+              
+              private fun renderBookmarks() {
+                  if (!::bookmarkCountView.isInitialized || !::bookmarkContent.isInitialized) return
+                  val saved = BookmarkStore.all(this)
+                  bookmarkCountView.text = saved.size.toString()
+                  bookmarkContent.removeAllViews()
+                  if (saved.isEmpty()) {
+                      bookmarkContent.addView(TextView(this).apply {
+                          text = "No bookmarks yet\nOpen a title and tap Bookmark to save it."
+                          setTextColor(muted)
+                          textSize = 14f
+                          setLineSpacing(dp(3).toFloat(), 1f)
+                      }, LinearLayout.LayoutParams(match, wrap))
+                  } else {
+                      addActionRows(bookmarkContent, saved.take(6).map { item ->
+                          Triple(item.name, false) { openDetail(item) }
+                      })
+                  }
+              }
+              
+              override fun onResume() {
+                  super.onResume()
+                  renderBookmarks()
               }
           
-              private fun renderLanguageChips() {
-                  languageRow.removeAllViews()
-                  languageChoices.forEach { (language, label) ->
-                      val selected = language == selectedLanguage
-                      val chip = TextView(this).apply {
-                          text = label
-                          setTextColor(if (selected) Color.BLACK else Color.WHITE)
-                          textSize = 14f
-                          gravity = Gravity.CENTER
-                          setPadding(dp(15), dp(9), dp(15), dp(9))
-                          background = rounded(if (selected) accent else card, 24, if (selected) accent else border)
-                          isClickable = true
-                          isFocusable = true
-                          setOnClickListener {
-                              selectedLanguage = language
-                              renderLanguageChips()
-                              load(search.text.toString())
-                          }
-                      }
-                      languageRow.addView(chip, LinearLayout.LayoutParams(wrap, wrap).apply { marginEnd = dp(8) })
-                  }
-              }
-
-               private fun renderFilterChips(
+              private fun renderFilterChips(
                    row: LinearLayout,
                    choices: List<Pair<String?, String>>,
                    selected: String?,
@@ -672,7 +733,7 @@ jobs:
                        row.addView(chip, LinearLayout.LayoutParams(wrap, wrap).apply { marginEnd = dp(8) })
                    }
                }
-
+          
                private fun renderQualityChips() {
                    renderFilterChips(qualityRow, qualityChoices, selectedQuality) { value ->
                        selectedQuality = value
@@ -680,7 +741,7 @@ jobs:
                        load(search.text.toString())
                    }
                }
-
+          
                private fun renderAudioChips() {
                    renderFilterChips(audioRow, audioChoices, selectedAudio) { value ->
                        selectedAudio = value
@@ -688,9 +749,9 @@ jobs:
                        load(search.text.toString())
                    }
                }
-
+          
                private data class SourceFilterResult(val item: Meta?, val checked: Boolean)
-
+          
                private fun matchesSelectedStream(label: String, quality: String?, audio: String?): Boolean {
                    val normalized = label.lowercase()
                    val qualityMatches = when (quality) {
@@ -710,7 +771,7 @@ jobs:
                }
           
               private fun load(query: String?) {
-                  val (_, baseType, baseCatalog) = catalogs[spinner.selectedItemPosition]
+                  val (_, baseType, baseCatalog) = catalogs[selectedCatalogIndex]
                   var type = baseType
                   var catalog = baseCatalog
                   var searchQuery = query?.takeIf { it.isNotBlank() }
@@ -742,11 +803,11 @@ jobs:
                    loadingJob?.cancel()
                    val filteringSources = quality != null || audio != null
                    status.text = if (filteringSources) {
-                       "Checking available streams for ${quality ?: "any quality"} • ${audio ?: "any audio"}…"
+                       "Checking available streams for ${quality ?: "any quality"} â¢ ${audio ?: "any audio"}â¦"
                    } else if (selectedLanguage == "Malayalam" || selectedLanguage == "Tamil") {
-                       "Searching $selectedLanguage titles…"
+                       "Searching $selectedLanguage titlesâ¦"
                    } else {
-                       "Loading…"
+                       "Loadingâ¦"
                    }
                    loadingJob = lifecycleScope.launch {
                       try {
@@ -790,15 +851,25 @@ jobs:
                            if (generation != loadGeneration) return@launch
                            items = displayItems
                            grid.adapter = PosterAdapter(items)
+                            updateGridHeight(items.size)
+                            renderBookmarks()
                            status.text = when {
-                               !filteringSources -> "${items.size} titles • newest first"
-                               items.isNotEmpty() -> "${items.size} titles • matching source formats"
+                               !filteringSources -> "${items.size} titles â¢ newest first"
+                               items.isNotEmpty() -> "${items.size} titles â¢ matching source formats"
                                checkedSources == 0 -> "Could not check sources. Try again or choose another category."
                                else -> "No matching source formats in these titles. Try another catalog."
                            }
                       } catch (e: Exception) {
                            if (generation == loadGeneration) status.text = "Could not load titles: ${e.message}"
                       }
+                  }
+              }
+          
+              private fun updateGridHeight(count: Int) {
+                  val rows = (count + 2) / 3
+                  val rowHeight = posterHeight + dp(54)
+                  grid.layoutParams = grid.layoutParams.apply {
+                      height = if (rows == 0) dp(4) else rows * rowHeight + (rows - 1) * dp(12)
                   }
               }
           
@@ -971,7 +1042,7 @@ jobs:
                       background = rounded(accent, 22)
                   }
                   fun refreshBookmarkLabel() {
-                      bookmark.text = if (BookmarkStore.isSaved(this, meta.id, meta.type)) "★ Saved" else "☆ Bookmark"
+                      bookmark.text = if (BookmarkStore.isSaved(this, meta.id, meta.type)) "â Saved" else "â Bookmark"
                       bookmark.setTextColor(Color.parseColor("#06212A"))
                   }
                   refreshBookmarkLabel()
@@ -1017,7 +1088,7 @@ jobs:
                   setContentView(root)
           
                   btn.setOnClickListener {
-                      status.text = "Loading…"
+                      status.text = "Loadingâ¦"
                       lifecycleScope.launch {
                           try {
                               streams = withContext(Dispatchers.IO) {
@@ -1047,7 +1118,7 @@ jobs:
                           .putExtra("hash", stream.infoHash)
                           .putExtra("fileIdx", stream.fileIdx ?: -1)
                           .putExtra("trackers", stream.trackers.toTypedArray())
-                          .putExtra("title", name + " • " + stream.label))
+                          .putExtra("title", name + " â¢ " + stream.label))
                   }
               }
           }
@@ -1083,7 +1154,7 @@ jobs:
                   (item.trackers + extraTrackers).distinct().forEach { append("&tr=").append(URLEncoder.encode(it, "UTF-8")) }
               }
 
-              status("Metadata എടുക്കുന്നു…")
+              status("Metadata à´à´àµà´àµà´àµà´¨àµà´¨àµâ¦")
               var meta: ByteArray? = null
               var failure: Throwable? = null
               val fetcher = Thread {
@@ -1094,10 +1165,10 @@ jobs:
               while (fetcher.isAlive) {
                   Thread.sleep(1000)
                   sec++
-                  status("Metadata എടുക്കുന്നു… ${sec}s")
+                  status("Metadata à´à´àµà´àµà´àµà´¨àµà´¨àµâ¦ ${sec}s")
               }
               failure?.let { throw it }
-              val data: ByteArray = meta ?: error("Metadata timeout (peers കിട്ടിയില്ല) - മറ്റൊരു stream ശ്രമിക്കൂ")
+              val data: ByteArray = meta ?: error("Metadata timeout (peers à´à´¿à´àµà´à´¿à´¯à´¿à´²àµà´²) - à´®à´±àµà´±àµà´°àµ stream à´¶àµà´°à´®à´¿à´àµà´àµ")
               val ti = TorrentInfo.bdecode(data)"""
           out, n = re.subn(r"val magnet = buildString \{.*?val ti = TorrentInfo\.bdecode\(data\)", lambda m: new, s, count=1, flags=re.S)
           assert n == 1, "TorrentStreamer patch failed"
