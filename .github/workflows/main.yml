@@ -410,6 +410,7 @@ jobs:
               private lateinit var status: TextView
               private lateinit var search: EditText
               private var selectedCatalogIndex = 0
+              private lateinit var homeScroll: ScrollView
               private lateinit var languageRow: LinearLayout
               private lateinit var catalogRow: LinearLayout
               private lateinit var bookmarkCountView: TextView
@@ -446,7 +447,7 @@ jobs:
                   window.statusBarColor = bg
                   window.navigationBarColor = bg
               
-                  val page = ScrollView(this).apply { clipToPadding = false }
+                  homeScroll = ScrollView(this).apply { clipToPadding = false }
                   val content = LinearLayout(this).apply {
                       orientation = LinearLayout.VERTICAL
                       setPadding(dp(16), dp(10), dp(16), dp(24))
@@ -486,7 +487,7 @@ jobs:
                       imeOptions = EditorInfo.IME_ACTION_SEARCH
                       setSingleLine()
                   }
-                  val searchButton = actionButton("Go", false) { load(search.text.toString()) }
+                  val searchButton = actionButton("Go", false) { load(search.text.toString(), true) }
                   val searchRow = LinearLayout(this).apply {
                       orientation = LinearLayout.HORIZONTAL
                       gravity = Gravity.CENTER_VERTICAL
@@ -501,7 +502,7 @@ jobs:
                   val latest = actionButton("New releases", false) {
                       selectedLanguage = null
                       renderLanguageChips()
-                      selectCatalog(0)
+                      selectCatalog(0, true)
                   }
                   quickSection.second.addView(latest, LinearLayout.LayoutParams(match, dp(42)))
                   languageRow = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
@@ -515,6 +516,24 @@ jobs:
                   categoriesSection.second.addView(catalogRow, LinearLayout.LayoutParams(match, wrap))
                   content.addView(categoriesSection.first, LinearLayout.LayoutParams(match, wrap).apply { bottomMargin = dp(16) })
               
+                  status = TextView(this).apply {
+                      setTextColor(muted)
+                      textSize = 13f
+                      setPadding(dp(4), dp(2), dp(4), dp(8))
+                  }
+                  grid = GridView(this).apply {
+                      numColumns = 3
+                      horizontalSpacing = dp(10)
+                      verticalSpacing = dp(12)
+                      setPadding(dp(4), dp(4), dp(4), dp(16))
+                      clipToPadding = false
+                      setSelector(ColorDrawable(Color.TRANSPARENT))
+                      isVerticalScrollBarEnabled = false
+                      stretchMode = GridView.STRETCH_COLUMN_WIDTH
+                      isNestedScrollingEnabled = false
+                  }
+                  content.addView(status, LinearLayout.LayoutParams(match, wrap))
+                  content.addView(grid, LinearLayout.LayoutParams(match, dp(4)))
                   val filtersSection = sectionCard("Filters", "Choose stream quality and audio")
                   val qualityTitle = TextView(this).apply {
                       text = "Video quality"
@@ -559,30 +578,13 @@ jobs:
                   bookmarkSection.second.addView(bookmarkContent, LinearLayout.LayoutParams(match, wrap).apply { topMargin = dp(6) })
                   content.addView(bookmarkSection.first, LinearLayout.LayoutParams(match, wrap).apply { bottomMargin = dp(16) })
               
-                  status = TextView(this).apply {
-                      setTextColor(muted)
-                      textSize = 13f
-                      setPadding(dp(4), dp(2), dp(4), dp(8))
-                  }
-                  grid = GridView(this).apply {
-                      numColumns = 3
-                      horizontalSpacing = dp(10)
-                      verticalSpacing = dp(12)
-                      setPadding(dp(4), dp(4), dp(4), dp(16))
-                      clipToPadding = false
-                      setSelector(ColorDrawable(Color.TRANSPARENT))
-                      isVerticalScrollBarEnabled = false
-                      stretchMode = GridView.STRETCH_COLUMN_WIDTH
-                      isNestedScrollingEnabled = false
-                  }
-                  content.addView(status, LinearLayout.LayoutParams(match, wrap))
-                  content.addView(grid, LinearLayout.LayoutParams(match, dp(4)))
-                  page.addView(content, FrameLayout.LayoutParams(match, wrap))
-                  setContentView(page)
+          
+                  homeScroll.addView(content, FrameLayout.LayoutParams(match, wrap))
+                  setContentView(homeScroll)
               
                   search.setOnEditorActionListener { _, action, event ->
                       if (action == EditorInfo.IME_ACTION_SEARCH || event?.keyCode == KeyEvent.KEYCODE_ENTER) {
-                          load(search.text.toString())
+                          load(search.text.toString(), true)
                           true
                       } else false
                   }
@@ -660,7 +662,7 @@ jobs:
                       Triple(label, language == selectedLanguage) {
                           selectedLanguage = language
                           renderLanguageChips()
-                          load(search.text.toString())
+                          load(search.text.toString(), true)
                       }
                   })
               }
@@ -668,14 +670,14 @@ jobs:
               private fun renderCatalogButtons() {
                   if (!::catalogRow.isInitialized) return
                   addActionRows(catalogRow, catalogs.mapIndexed { index, entry ->
-                      Triple(entry.first, index == selectedCatalogIndex) { selectCatalog(index) }
+                      Triple(entry.first, index == selectedCatalogIndex) { selectCatalog(index, true) }
                   })
               }
               
-              private fun selectCatalog(index: Int) {
+              private fun selectCatalog(index: Int, revealResults: Boolean = false) {
                   selectedCatalogIndex = index.coerceIn(catalogs.indices)
                   if (::catalogRow.isInitialized) renderCatalogButtons()
-                  load(search.text.toString())
+                  load(search.text.toString(), revealResults)
               }
               
               private fun openDetail(item: Meta) {
@@ -738,7 +740,7 @@ jobs:
                    renderFilterChips(qualityRow, qualityChoices, selectedQuality) { value ->
                        selectedQuality = value
                        renderQualityChips()
-                       load(search.text.toString())
+                       load(search.text.toString(), true)
                    }
                }
           
@@ -746,7 +748,7 @@ jobs:
                    renderFilterChips(audioRow, audioChoices, selectedAudio) { value ->
                        selectedAudio = value
                        renderAudioChips()
-                       load(search.text.toString())
+                       load(search.text.toString(), true)
                    }
                }
           
@@ -770,7 +772,7 @@ jobs:
                    return qualityMatches && audioMatches
                }
           
-              private fun load(query: String?) {
+              private fun load(query: String?, revealResults: Boolean = false) {
                   val (_, baseType, baseCatalog) = catalogs[selectedCatalogIndex]
                   var type = baseType
                   var catalog = baseCatalog
@@ -859,10 +861,19 @@ jobs:
                                checkedSources == 0 -> "Could not check sources. Try again or choose another category."
                                else -> "No matching source formats in these titles. Try another catalog."
                            }
+                           if (revealResults) revealResultArea()
                       } catch (e: Exception) {
-                           if (generation == loadGeneration) status.text = "Could not load titles: ${e.message}"
+                           if (generation == loadGeneration) {
+                               status.text = "Could not load titles: ${e.message}"
+                               if (revealResults) revealResultArea()
+                           }
                       }
                   }
+              }
+          
+              private fun revealResultArea() {
+                  if (!::homeScroll.isInitialized || !::status.isInitialized) return
+                  homeScroll.post { homeScroll.smoothScrollTo(0, status.top) }
               }
           
               private fun updateGridHeight(count: Int) {
