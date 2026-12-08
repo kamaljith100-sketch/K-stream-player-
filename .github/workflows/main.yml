@@ -537,6 +537,14 @@ jobs:
                       }
                   }
                   quickSection.second.addView(hindiMovies, LinearLayout.LayoutParams(match, dp(42)).apply { topMargin = dp(8) })
+                  val englishMovies = actionButton("English Movie", false) {
+                      runCatching {
+                          startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://dvdplay.support/English-full-movies-download/")))
+                      }.onFailure {
+                          Toast.makeText(this, "Unable to open English movies", Toast.LENGTH_SHORT).show()
+                      }
+                  }
+                  quickSection.second.addView(englishMovies, LinearLayout.LayoutParams(match, dp(42)).apply { topMargin = dp(8) })
                   languageRow = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
                   renderLanguageChips()
                   quickSection.second.addView(languageRow, LinearLayout.LayoutParams(match, wrap).apply { topMargin = dp(8) })
