@@ -340,6 +340,7 @@ jobs:
           package com.example.streamplayer
           
           import android.content.Intent
+          import android.net.Uri
           import android.graphics.Color
           import android.graphics.drawable.ColorDrawable
           import android.graphics.drawable.GradientDrawable
@@ -386,6 +387,13 @@ jobs:
                   "Hindi" to "Hindi",
                   "Kannada" to "Kannada",
                   "English" to "English"
+              )
+              private val languageLinks = mapOf(
+                  "Malayalam" to "https://www.1tamilmv.fr/index.php?/forums/forum/36-web-hd-itunes-hd-bluray/",
+                  "Tamil" to "https://www.1tamilmv.fr/index.php?/forums/forum/11-web-hd-itunes-hd-bluray/",
+                  "Hindi" to "https://www.1tamilmv.fr/index.php?/forums/forum/58-web-hd-itunes-hd-bluray/",
+                  "English" to "https://www.1tamilmv.fr/index.php?/forums/forum/49-web-hd-itunes-hd-bluray/",
+                  "Telugu" to "https://www.1tamilmv.fr/index.php?/forums/forum/24-web-hd-itunes-hd-bluray/"
               )
                private val qualityChoices = listOf(
                    null to "എല്ലാം",
@@ -649,16 +657,24 @@ jobs:
                       }
                       if (group.size == 1) {
                           row.addView(View(this), LinearLayout.LayoutParams(0, dp(42), 1f).apply { marginStart = dp(8) })
-                      }
-                      target.addView(row, LinearLayout.LayoutParams(match, wrap).apply {
-                          if (rowIndex > 0) topMargin = dp(8)
-                      })
-                  }
-              }
-              
               private fun renderLanguageChips() {
                   if (!::languageRow.isInitialized) return
                   addActionRows(languageRow, languageChoices.map { (language, label) ->
+                      Triple(label, language == selectedLanguage) {
+                          val url = languageLinks[language]
+                          if (url != null) {
+                              runCatching { startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url))) }
+                                  .onFailure {
+                                      Toast.makeText(this, "Unable to open $language link", Toast.LENGTH_SHORT).show()
+                                  }
+                          } else {
+                              selectedLanguage = language
+                              renderLanguageChips()
+                              load(search.text.toString(), true)
+                          }
+                      }
+                  })
+              }
                       Triple(label, language == selectedLanguage) {
                           selectedLanguage = language
                           renderLanguageChips()
