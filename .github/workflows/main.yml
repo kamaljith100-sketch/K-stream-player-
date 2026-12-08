@@ -391,7 +391,7 @@ jobs:
               private val languageLinks = mapOf(
                   "Malayalam" to "https://dvdplay.support/Malayalam-full-movies-download/",
                   "Tamil" to "https://dvdplay.support/Tamil-full-movies-download/",
-                  "Hindi" to "https://www.1tamilmv.fr/index.php?/forums/forum/58-web-hd-itunes-hd-bluray/",
+                  "Hindi" to "https://dvdplay.support/Hindi-full-movies-download/",
                   "English" to "https://dvdplay.support/English-full-movies-download/",
                   "Telugu" to "https://dvdplay.support/Telugu-full-movies-download/"
               )
@@ -521,6 +521,22 @@ jobs:
                       }
                   }
                   quickSection.second.addView(malayalamMovies, LinearLayout.LayoutParams(match, dp(42)).apply { topMargin = dp(8) })
+                  val tamilMovies = actionButton("Tamil Movie", false) {
+                      runCatching {
+                          startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://dvdplay.support/Tamil-full-movies-download/")))
+                      }.onFailure {
+                          Toast.makeText(this, "Unable to open Tamil movies", Toast.LENGTH_SHORT).show()
+                      }
+                  }
+                  quickSection.second.addView(tamilMovies, LinearLayout.LayoutParams(match, dp(42)).apply { topMargin = dp(8) })
+                  val hindiMovies = actionButton("Hindi Movie", false) {
+                      runCatching {
+                          startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://dvdplay.support/Hindi-full-movies-download/")))
+                      }.onFailure {
+                          Toast.makeText(this, "Unable to open Hindi movies", Toast.LENGTH_SHORT).show()
+                      }
+                  }
+                  quickSection.second.addView(hindiMovies, LinearLayout.LayoutParams(match, dp(42)).apply { topMargin = dp(8) })
                   languageRow = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
                   renderLanguageChips()
                   quickSection.second.addView(languageRow, LinearLayout.LayoutParams(match, wrap).apply { topMargin = dp(8) })
