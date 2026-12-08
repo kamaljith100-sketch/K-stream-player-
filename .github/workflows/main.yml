@@ -388,13 +388,13 @@ jobs:
                   "English" to "English"
               )
                private val qualityChoices = listOf(
-                   null to "à´à´²àµà´²à´¾à´",
+                   null to "എല്ലാം",
                    "4K" to "4K",
                    "1080p" to "1080p",
                    "720p" to "720p"
                )
                private val audioChoices = listOf(
-                   null to "à´à´²àµà´²à´¾à´",
+                   null to "എല്ലാം",
                    "5.1" to "5.1",
                    "Atmos" to "Dolby Atmos"
                )
@@ -803,11 +803,11 @@ jobs:
                    loadingJob?.cancel()
                    val filteringSources = quality != null || audio != null
                    status.text = if (filteringSources) {
-                       "Checking available streams for ${quality ?: "any quality"} â¢ ${audio ?: "any audio"}â¦"
+                       "Checking available streams for ${quality ?: "any quality"} • ${audio ?: "any audio"}…"
                    } else if (selectedLanguage == "Malayalam" || selectedLanguage == "Tamil") {
-                       "Searching $selectedLanguage titlesâ¦"
+                       "Searching $selectedLanguage titles…"
                    } else {
-                       "Loadingâ¦"
+                       "Loading…"
                    }
                    loadingJob = lifecycleScope.launch {
                       try {
@@ -854,8 +854,8 @@ jobs:
                             updateGridHeight(items.size)
                             renderBookmarks()
                            status.text = when {
-                               !filteringSources -> "${items.size} titles â¢ newest first"
-                               items.isNotEmpty() -> "${items.size} titles â¢ matching source formats"
+                               !filteringSources -> "${items.size} titles • newest first"
+                               items.isNotEmpty() -> "${items.size} titles • matching source formats"
                                checkedSources == 0 -> "Could not check sources. Try again or choose another category."
                                else -> "No matching source formats in these titles. Try another catalog."
                            }
@@ -1042,7 +1042,7 @@ jobs:
                       background = rounded(accent, 22)
                   }
                   fun refreshBookmarkLabel() {
-                      bookmark.text = if (BookmarkStore.isSaved(this, meta.id, meta.type)) "â Saved" else "â Bookmark"
+                      bookmark.text = if (BookmarkStore.isSaved(this, meta.id, meta.type)) "★ Saved" else "☆ Bookmark"
                       bookmark.setTextColor(Color.parseColor("#06212A"))
                   }
                   refreshBookmarkLabel()
@@ -1088,7 +1088,7 @@ jobs:
                   setContentView(root)
           
                   btn.setOnClickListener {
-                      status.text = "Loadingâ¦"
+                      status.text = "Loading…"
                       lifecycleScope.launch {
                           try {
                               streams = withContext(Dispatchers.IO) {
@@ -1118,7 +1118,7 @@ jobs:
                           .putExtra("hash", stream.infoHash)
                           .putExtra("fileIdx", stream.fileIdx ?: -1)
                           .putExtra("trackers", stream.trackers.toTypedArray())
-                          .putExtra("title", name + " â¢ " + stream.label))
+                          .putExtra("title", name + " • " + stream.label))
                   }
               }
           }
@@ -1154,7 +1154,7 @@ jobs:
                   (item.trackers + extraTrackers).distinct().forEach { append("&tr=").append(URLEncoder.encode(it, "UTF-8")) }
               }
 
-              status("Metadata à´à´àµà´àµà´àµà´¨àµà´¨àµâ¦")
+              status("Metadata എടുക്കുന്നു…")
               var meta: ByteArray? = null
               var failure: Throwable? = null
               val fetcher = Thread {
@@ -1165,10 +1165,10 @@ jobs:
               while (fetcher.isAlive) {
                   Thread.sleep(1000)
                   sec++
-                  status("Metadata à´à´àµà´àµà´àµà´¨àµà´¨àµâ¦ ${sec}s")
+                  status("Metadata എടുക്കുന്നു… ${sec}s")
               }
               failure?.let { throw it }
-              val data: ByteArray = meta ?: error("Metadata timeout (peers à´à´¿à´àµà´à´¿à´¯à´¿à´²àµà´²) - à´®à´±àµà´±àµà´°àµ stream à´¶àµà´°à´®à´¿à´àµà´àµ")
+              val data: ByteArray = meta ?: error("Metadata timeout (peers കിട്ടിയില്ല) - മറ്റൊരു stream ശ്രമിക്കൂ")
               val ti = TorrentInfo.bdecode(data)"""
           out, n = re.subn(r"val magnet = buildString \{.*?val ti = TorrentInfo\.bdecode\(data\)", lambda m: new, s, count=1, flags=re.S)
           assert n == 1, "TorrentStreamer patch failed"
