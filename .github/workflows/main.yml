@@ -849,6 +849,213 @@ jobs:
            grep -q 'audioChoices' $D/MainActivity.kt
            grep -q 'matchesSelectedStream' $D/MainActivity.kt
           grep -q 'PosterAdapter' $D/MainActivity.kt
+      - name: Bookmarks and detail screen
+        run: |
+          D=StreamPlayer/app/src/main/java/com/example/streamplayer
+          cat > $D/BookmarkStore.kt <<'EOF'
+          package com.example.streamplayer
+          
+          import android.content.Context
+          import org.json.JSONObject
+          
+          data class SavedTitle(val meta: Meta)
+          
+          object BookmarkStore {
+              private const val PREFS = "kstream_bookmarks"
+              private const val KEY = "saved_titles"
+          
+              fun all(context: Context): List<Meta> {
+                  val rows = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+                      .getStringSet(KEY, emptySet()).orEmpty().toList()
+                  return rows.mapNotNull { row ->
+                      runCatching {
+                          val item = JSONObject(row)
+                          Meta(
+                              item.getString("id"),
+                              item.getString("type"),
+                              item.getString("name"),
+                              item.optString("poster").takeIf { it.isNotBlank() }
+                          )
+                      }.getOrNull()
+                  }
+              }
+          
+              fun isSaved(context: Context, id: String, type: String): Boolean =
+                  all(context).any { it.id == id && it.type == type }
+          
+              fun toggle(context: Context, meta: Meta): Boolean {
+                  val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+                  val rows = prefs.getStringSet(KEY, emptySet()).orEmpty().toMutableSet()
+                  val existing = rows.firstOrNull { row ->
+                      runCatching {
+                          val item = JSONObject(row)
+                          item.optString("id") == meta.id && item.optString("type") == meta.type
+                      }.getOrDefault(false)
+                  }
+                  val saved: Boolean
+                  if (existing != null) {
+                      rows.remove(existing)
+                      saved = false
+                  } else {
+                      rows.add(JSONObject()
+                          .put("id", meta.id)
+                          .put("type", meta.type)
+                          .put("name", meta.name)
+                          .put("poster", meta.poster.orEmpty())
+                          .toString())
+                      saved = true
+                  }
+                  prefs.edit().putStringSet(KEY, rows.toSet()).apply()
+                  return saved
+              }
+          }
+          EOF
+          cat > $D/DetailActivity.kt <<'EOF'
+          package com.example.streamplayer
+          
+          import android.content.Intent
+          import android.graphics.Color
+          import android.graphics.drawable.GradientDrawable
+          import android.os.Bundle
+          import android.view.Gravity
+          import android.view.View
+          import android.view.ViewGroup
+          import android.widget.*
+          import androidx.appcompat.app.AppCompatActivity
+          import androidx.lifecycle.lifecycleScope
+          import kotlinx.coroutines.Dispatchers
+          import kotlinx.coroutines.launch
+          import kotlinx.coroutines.withContext
+          
+          class DetailActivity : AppCompatActivity() {
+              private var streams: List<StreamItem> = emptyList()
+              private val bg = Color.parseColor("#08090C")
+              private val card = Color.parseColor("#303037")
+              private val border = Color.parseColor("#45454E")
+              private val muted = Color.parseColor("#BCC0CA")
+              private val accent = Color.parseColor("#13C8E8")
+              private fun dp(value: Int) = (value * resources.displayMetrics.density).toInt()
+              private fun rounded(fill: Int, radius: Int, stroke: Int? = null) = GradientDrawable().apply {
+                  setColor(fill)
+                  cornerRadius = dp(radius).toFloat()
+                  if (stroke != null) setStroke(dp(1), stroke)
+              }
+          
+              override fun onCreate(savedInstanceState: Bundle?) {
+                  super.onCreate(savedInstanceState)
+                  window.statusBarColor = bg
+                  window.navigationBarColor = bg
+                  val id = intent.getStringExtra("id") ?: return
+                  val type = intent.getStringExtra("type") ?: return
+                  val name = intent.getStringExtra("name").orEmpty()
+                  val meta = Meta(id, type, name, intent.getStringExtra("poster"))
+          
+                  val root = LinearLayout(this).apply {
+                      orientation = LinearLayout.VERTICAL
+                      setPadding(dp(16), dp(16), dp(16), dp(12))
+                      setBackgroundColor(bg)
+                  }
+                  val header = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
+                  val title = TextView(this).apply {
+                      text = name
+                      setTextColor(Color.WHITE)
+                      textSize = 21f
+                      maxLines = 2
+                      setTypeface(typeface, android.graphics.Typeface.BOLD)
+                  }
+                  header.addView(title, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+                  val bookmark = TextView(this).apply {
+                      textSize = 14f
+                      gravity = Gravity.CENTER
+                      setPadding(dp(14), dp(10), dp(14), dp(10))
+                      background = rounded(accent, 22)
+                  }
+                  fun refreshBookmarkLabel() {
+                      bookmark.text = if (BookmarkStore.isSaved(this, meta.id, meta.type)) "★ Saved" else "☆ Bookmark"
+                      bookmark.setTextColor(Color.parseColor("#06212A"))
+                  }
+                  refreshBookmarkLabel()
+                  bookmark.setOnClickListener {
+                      val saved = BookmarkStore.toggle(this, meta)
+                      refreshBookmarkLabel()
+                      Toast.makeText(this, if (saved) "Added to bookmarks" else "Removed from bookmarks", Toast.LENGTH_SHORT).show()
+                  }
+                  header.addView(bookmark, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { marginStart = dp(8) })
+                  root.addView(header, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { bottomMargin = dp(18) })
+          
+                  val ep = EditText(this).apply {
+                      hint = "season:episode"
+                      setText("1:1")
+                      setTextColor(Color.WHITE)
+                      setHintTextColor(muted)
+                      textSize = 15f
+                      background = rounded(card, 12, border)
+                      setPadding(dp(14), dp(12), dp(14), dp(12))
+                      setSingleLine()
+                      visibility = if (type == "series") View.VISIBLE else View.GONE
+                  }
+                  root.addView(ep, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { bottomMargin = dp(10) })
+                  val btn = TextView(this).apply {
+                      text = "Find streams"
+                      gravity = Gravity.CENTER
+                      setTextColor(Color.parseColor("#06212A"))
+                      textSize = 15f
+                      setPadding(dp(14), dp(13), dp(14), dp(13))
+                      background = rounded(accent, 24)
+                      isClickable = true
+                      isFocusable = true
+                  }
+                  root.addView(btn, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { bottomMargin = dp(12) })
+                  val status = TextView(this).apply { setTextColor(muted); textSize = 14f; setPadding(dp(2), dp(4), dp(2), dp(8)) }
+                  root.addView(status, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
+                  val list = ListView(this).apply {
+                      setBackgroundColor(bg)
+                      divider = android.graphics.drawable.ColorDrawable(border)
+                      dividerHeight = dp(1)
+                  }
+                  root.addView(list, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f))
+                  setContentView(root)
+          
+                  btn.setOnClickListener {
+                      status.text = "Loading…"
+                      lifecycleScope.launch {
+                          try {
+                              streams = withContext(Dispatchers.IO) {
+                                  val imdb = Api.imdbId(type, id)
+                                  val videoId = if (type == "series") "$imdb:" + ep.text.toString() else imdb
+                                  Api.streams(type, videoId)
+                              }
+                              list.adapter = object : ArrayAdapter<StreamItem>(this@DetailActivity, android.R.layout.simple_list_item_1, streams) {
+                                  override fun getView(position: Int, convertView: View?, parent: ViewGroup): View =
+                                      (super.getView(position, convertView, parent) as TextView).apply {
+                                          text = getItem(position)?.label.orEmpty()
+                                          setTextColor(Color.WHITE)
+                                          textSize = 14f
+                                          setPadding(dp(12), dp(14), dp(12), dp(14))
+                                          setBackgroundColor(bg)
+                                      }
+                              }
+                              status.text = streams.size.toString() + " streams"
+                          } catch (e: Exception) {
+                              status.text = "Error: " + (e.message ?: "Could not load streams")
+                          }
+                      }
+                  }
+                  list.setOnItemClickListener { _, _, position, _ ->
+                      val stream = streams[position]
+                      startActivity(Intent(this, PlayerActivity::class.java)
+                          .putExtra("hash", stream.infoHash)
+                          .putExtra("fileIdx", stream.fileIdx ?: -1)
+                          .putExtra("trackers", stream.trackers.toTypedArray())
+                          .putExtra("title", name + " • " + stream.label))
+                  }
+              }
+          }
+          EOF
+          test -s $D/BookmarkStore.kt
+          grep -q 'BookmarkStore.toggle' $D/DetailActivity.kt
+          grep -q 'renderBookmarks' $D/MainActivity.kt
+
       - name: App name and torrent fixes
         run: |
           D=StreamPlayer/app/src/main/java/com/example/streamplayer
