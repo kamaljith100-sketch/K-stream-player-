@@ -700,7 +700,7 @@ jobs:
               private lateinit var grid: GridView
               private lateinit var status: TextView
               private lateinit var search: EditText
-              private var selectedCatalogIndex = 0
+              private var selectedCatalogIndex = 2
               private lateinit var homeScroll: ScrollView
               private lateinit var languageRow: LinearLayout
               private lateinit var catalogRow: LinearLayout
@@ -828,9 +828,6 @@ jobs:
                       }
                   }
                   quickSection.second.addView(englishMovies, LinearLayout.LayoutParams(match, dp(42)).apply { topMargin = dp(8) })
-                  languageRow = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
-                  renderLanguageChips()
-                  quickSection.second.addView(languageRow, LinearLayout.LayoutParams(match, wrap).apply { topMargin = dp(8) })
                   content.addView(quickSection.first, LinearLayout.LayoutParams(match, wrap).apply { bottomMargin = dp(16) })
               
                   val categoriesSection = sectionCard("K-Stream categories", "Movies and series")
@@ -1000,7 +997,8 @@ jobs:
               
               private fun renderCatalogButtons() {
                   if (!::catalogRow.isInitialized) return
-                  addActionRows(catalogRow, catalogs.mapIndexed { index, entry ->
+                  addActionRows(catalogRow, catalogs.drop(2).mapIndexed { offset, entry ->
+                      val index = offset + 2
                       Triple(entry.first, index == selectedCatalogIndex) { selectCatalog(index, true) }
                   })
               }
