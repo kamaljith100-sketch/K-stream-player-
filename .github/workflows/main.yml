@@ -2386,7 +2386,9 @@ jobs:
           def remove_if_block(text, marker):
               pos = text.find(marker)
               assert pos >= 0, f"Missing app-added link route: {marker}"
-              line_start = text.rfind("\n", 0, pos) + 1
+              candidates = list(re.finditer(r"(?m)^[ \t]*if\s*\(", text[:pos]))
+              assert candidates, f"Could not find if statement for: {marker}"
+              line_start = candidates[-1].start()
               brace = text.find("{", pos)
               assert brace >= 0, f"Missing block start: {marker}"
               depth = 0
