@@ -2284,16 +2284,49 @@ jobs:
           ])
           s = s[:provider_guard.start()] + share_route + "\n" + s[provider_guard.start():]
           old_provider_guard = "if (isProviderPage(view?.url.orEmpty()) &&"
-          new_provider_guard = "if (request?.isForMainFrame == true && isProviderPage(view?.url.orEmpty()) &&"
+          new_provider_guard = "if (request?.isForMainFrame == true && !hasUserGesture && isProviderPage(view?.url.orEmpty()) &&"
           assert s.count(old_provider_guard) == 1, "Could not find provider main-frame guard"
           s = s.replace(old_provider_guard, new_provider_guard, 1)
+          field_marker = "    private var pendingDotflixWatchUrl: String? = null"
+          assert s.count(field_marker) == 1, "Could not find pending navigation field point"
+          s = s.replace(field_marker, field_marker + "\n    private var pendingUserNavigationUrl: String? = null", 1)
+          popup_state_marker = "                    val popup = WebView(this@BrowserActivity).apply {"
+          assert s.count(popup_state_marker) == 1, "Could not find popup state insertion point"
+          s = s.replace(popup_state_marker, "                    var popupClickRouted = false\n" + popup_state_marker, 1)
+          popup_link_marker = "                                if (!request.isForMainFrame) return false"
+          popup_link_route = """                                if (!popupClickRouted && isUserGesture) {
+                                      popupClickRouted = true
+                                      if (isAllowedPopupUrl(target)) {
+                                          pendingUserNavigationUrl = target
+                                          browser.loadUrl(target)
+                                      }
+                                      popupView?.stopLoading()
+                                      return true
+                                  }
+          """
+          assert s.count(popup_link_marker) == 1, "Could not find popup link route point"
+          s = s.replace(popup_link_marker, popup_link_marker + "\n" + popup_link_route, 1)
+          main_link_marker = '                    if (url == "kstream://choose-direct") {'
+          main_link_route = """                    if (pendingUserNavigationUrl == url) {
+                          pendingUserNavigationUrl = null
+                          return false
+                      }
+          """
+          assert s.count(main_link_marker) == 1, "Could not find main link route point"
+          s = s.replace(main_link_marker, main_link_route + "\n" + main_link_marker, 1)
+          started_marker = "                override fun onPageStarted(view: WebView?, url: String?, favicon: android.graphics.Bitmap?) {\n                    setSendNowImmersive"
+          started_replacement = "                override fun onPageStarted(view: WebView?, url: String?, favicon: android.graphics.Bitmap?) {\n                    if (pendingUserNavigationUrl == url) pendingUserNavigationUrl = null\n                    setSendNowImmersive"
+          assert s.count(started_marker) == 1, "Could not find navigation completion cleanup point"
+          s = s.replace(started_marker, started_replacement, 1)
           p.write_text(s)
           PYCODE
           grep -q 'javaScriptCanOpenWindowsAutomatically = false' StreamPlayer/app/src/main/java/com/example/streamplayer/BrowserActivity.kt
           grep -q 'if (!isUserGesture || resultMsg == null) return false' StreamPlayer/app/src/main/java/com/example/streamplayer/BrowserActivity.kt
           grep -q '!isProviderPage(url) && !isTrustedMediaUrl(url)' StreamPlayer/app/src/main/java/com/example/streamplayer/BrowserActivity.kt
           grep -Fq 'directServerHops >= 8' StreamPlayer/app/src/main/java/com/example/streamplayer/BrowserActivity.kt
-          grep -Fq 'request?.isForMainFrame == true && isProviderPage(view?.url.orEmpty())' StreamPlayer/app/src/main/java/com/example/streamplayer/BrowserActivity.kt
+          grep -Fq 'request?.isForMainFrame == true && !hasUserGesture && isProviderPage(view?.url.orEmpty())' StreamPlayer/app/src/main/java/com/example/streamplayer/BrowserActivity.kt
+          grep -Fq 'pendingUserNavigationUrl = target' StreamPlayer/app/src/main/java/com/example/streamplayer/BrowserActivity.kt
+          grep -Fq 'if (pendingUserNavigationUrl == url)' StreamPlayer/app/src/main/java/com/example/streamplayer/BrowserActivity.kt
           grep -Fq 'dotflixFallbackPending || dotflixWatchPending' StreamPlayer/app/src/main/java/com/example/streamplayer/BrowserActivity.kt
           grep -Fq 'isSearchRedirect' StreamPlayer/app/src/main/java/com/example/streamplayer/BrowserActivity.kt
           grep -q "text.indexOf('fast download')" StreamPlayer/app/src/main/java/com/example/streamplayer/BrowserActivity.kt
