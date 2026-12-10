@@ -2357,6 +2357,59 @@ jobs:
           PYCODE
           grep -Fq 'private fun isBlockedUrl(value: String): Boolean = false' StreamPlayer/app/src/main/java/com/example/streamplayer/BrowserActivity.kt
           grep -Fq 'if (false && request?.isForMainFrame == true' StreamPlayer/app/src/main/java/com/example/streamplayer/BrowserActivity.kt
+      - name: Use website-native links
+        run: |
+          python3 - <<'PYCODE'
+          from pathlib import Path
+          import re
+          p = Path("StreamPlayer/app/src/main/java/com/example/streamplayer/BrowserActivity.kt")
+          s = p.read_text()
+          method = r'(?s)    private fun showDirectPlayServers\(\) \{.*?\n    \}\n\n    private fun startSelectedServer'
+          replacement = '''    private fun showDirectPlayServers() {
+                  val currentUrl = browser.url.orEmpty()
+                  if (isWebUrl(currentUrl)) browser.loadUrl(currentUrl)
+              }
+
+              private fun startSelectedServer'''
+          s, n = re.subn(method, replacement, s, count=1)
+          assert n == 1, "Could not switch Direct Play to the current website page"
+
+          click_marker = "location.href = 'kstream://live1?url='"
+          pos = s.find(click_marker)
+          assert pos >= 0, "Could not find the custom Server 1 click route"
+          js_start = s.rfind("document.addEventListener('click', function(event) {", 0, pos)
+          js_end = s.find("}, true);", pos)
+          assert js_start >= 0 and js_end >= 0, "Could not isolate the custom Server 1 handler"
+          line_start = s.rfind("\n", 0, js_start) + 1
+          s = s[:line_start] + s[js_end + len("}, true);"):]
+
+          def remove_if_block(text, marker):
+              pos = text.find(marker)
+              assert pos >= 0, f"Missing app-added link route: {marker}"
+              line_start = text.rfind("\n", 0, pos) + 1
+              brace = text.find("{", pos)
+              assert brace >= 0, f"Missing block start: {marker}"
+              depth = 0
+              for i in range(brace, len(text)):
+                  if text[i] == "{": depth += 1
+                  elif text[i] == "}":
+                      depth -= 1
+                      if depth == 0:
+                          end = i + 1
+                          if end < len(text) and text[end] == "\n": end += 1
+                          return text[:line_start] + text[end:]
+              raise AssertionError(f"Unclosed route block: {marker}")
+
+          s = remove_if_block(s, 'if (url.startsWith("kstream://live1", ignoreCase = true)) {')
+          s = remove_if_block(s, 'Regex("""^/share/[^/]+/?$""", RegexOption.IGNORE_CASE)')
+          s = remove_if_block(s, 'if (pendingDirectServer == "live1") {')
+          assert "kstream://live1" not in s, "Custom Server 1 scheme remains"
+          assert 'Regex("""^/share/[^/]+/?$"""' not in s, "Automatic share routing remains"
+          p.write_text(s)
+          PYCODE
+          grep -Fq 'browser.loadUrl(currentUrl)' StreamPlayer/app/src/main/java/com/example/streamplayer/BrowserActivity.kt
+          ! grep -Fq 'kstream://live1' StreamPlayer/app/src/main/java/com/example/streamplayer/BrowserActivity.kt
+          ! grep -Fq 'Regex("""^/share/[^/]+/?$"""' StreamPlayer/app/src/main/java/com/example/streamplayer/BrowserActivity.kt
       - name: Add InMax and Nuvio language catalogs
         run: |
           python3 - <<'PYCODE'
