@@ -2283,12 +2283,17 @@ jobs:
               indent + "}"
           ])
           s = s[:provider_guard.start()] + share_route + "\n" + s[provider_guard.start():]
+          old_provider_guard = "if (isProviderPage(view?.url.orEmpty()) &&"
+          new_provider_guard = "if (request?.isForMainFrame == true && isProviderPage(view?.url.orEmpty()) &&"
+          assert s.count(old_provider_guard) == 1, "Could not find provider main-frame guard"
+          s = s.replace(old_provider_guard, new_provider_guard, 1)
           p.write_text(s)
           PYCODE
           grep -q 'javaScriptCanOpenWindowsAutomatically = false' StreamPlayer/app/src/main/java/com/example/streamplayer/BrowserActivity.kt
           grep -q 'if (!isUserGesture || resultMsg == null) return false' StreamPlayer/app/src/main/java/com/example/streamplayer/BrowserActivity.kt
           grep -q '!isProviderPage(url) && !isTrustedMediaUrl(url)' StreamPlayer/app/src/main/java/com/example/streamplayer/BrowserActivity.kt
           grep -Fq 'directServerHops >= 8' StreamPlayer/app/src/main/java/com/example/streamplayer/BrowserActivity.kt
+          grep -Fq 'request?.isForMainFrame == true && isProviderPage(view?.url.orEmpty())' StreamPlayer/app/src/main/java/com/example/streamplayer/BrowserActivity.kt
           grep -Fq 'dotflixFallbackPending || dotflixWatchPending' StreamPlayer/app/src/main/java/com/example/streamplayer/BrowserActivity.kt
           grep -Fq 'isSearchRedirect' StreamPlayer/app/src/main/java/com/example/streamplayer/BrowserActivity.kt
           grep -q "text.indexOf('fast download')" StreamPlayer/app/src/main/java/com/example/streamplayer/BrowserActivity.kt
