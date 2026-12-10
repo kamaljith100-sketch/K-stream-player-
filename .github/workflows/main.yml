@@ -2184,7 +2184,7 @@ jobs:
               "            }",
               "        }"
           ])
-          pattern = r'        selectedLanguage\?\.let \{ language ->.*?        \} \?: run \{.*?        \}'
+          pattern = r'(?ms)^        selectedLanguage\?\.let \{ language ->.*?^        \} \?: run \{.*?^        \}'
           s, n = re.subn(pattern, lambda _: load_logic, s, count=1, flags=re.S)
           assert n == 1, "Language routing block changed"
           pattern = r'(?m)^(\s*)Api\.catalog\(type, catalog, searchQuery, languageFilter\)\n\s*\.sortedByDescending \{ releaseYear\(it\.releaseInfo\) \}'
