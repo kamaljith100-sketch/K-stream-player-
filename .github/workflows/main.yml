@@ -2074,6 +2074,24 @@ jobs:
           PYCODE
           grep -q 'openInAppBrowser' $D/MainActivity.kt
           grep -q 'startUrl' $D/BrowserActivity.kt
+      - name: Block unsolicited popup windows
+        run: |
+          python3 - <<'PYCODE'
+          from pathlib import Path
+          p = Path("StreamPlayer/app/src/main/java/com/example/streamplayer/BrowserActivity.kt")
+          s = p.read_text()
+          old_setting = "settings.javaScriptCanOpenWindowsAutomatically = true"
+          new_setting = "settings.javaScriptCanOpenWindowsAutomatically = false"
+          old_guard = "                    if (resultMsg == null) return false"
+          new_guard = "                    if (!isUserGesture || resultMsg == null) return false"
+          assert s.count(old_setting) == 1, "Expected one automatic-window setting"
+          assert s.count(old_guard) == 1, "Expected one popup-window guard"
+          s = s.replace(old_setting, new_setting, 1)
+          s = s.replace(old_guard, new_guard, 1)
+          p.write_text(s)
+          PYCODE
+          grep -q 'javaScriptCanOpenWindowsAutomatically = false' StreamPlayer/app/src/main/java/com/example/streamplayer/BrowserActivity.kt
+          grep -q 'if (!isUserGesture || resultMsg == null) return false' StreamPlayer/app/src/main/java/com/example/streamplayer/BrowserActivity.kt
       - name: Build
         working-directory: StreamPlayer
         run: gradle assembleDebug --no-daemon
