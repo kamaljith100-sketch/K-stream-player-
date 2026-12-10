@@ -2403,7 +2403,17 @@ jobs:
               raise AssertionError(f"Unclosed route block: {marker}")
 
           s = remove_if_block(s, 'if (url.startsWith("kstream://live1", ignoreCase = true)) {')
-          s = remove_if_block(s, 'Regex("""^/share/[^/]+/?$""", RegexOption.IGNORE_CASE)')
+          share_marker = 'Regex("""^/share/[^/]+/?$""", RegexOption.IGNORE_CASE)'
+          share_pos = s.find(share_marker)
+          assert share_pos >= 0, "Could not find the auto-share route"
+          share_if = s.rfind("if (request?.isForMainFrame == true &&", 0, share_pos)
+          assert share_if >= 0, "Could not find the start of the auto-share route"
+          share_start = s.rfind("\n", 0, share_if) + 1
+          share_end = s.find("pendingDotflixWatchUrl = null", share_pos)
+          assert share_end >= 0, "Could not find the end of the auto-share route"
+          share_end = s.find("\n", share_end) + 1
+          share_end = s.find("\n", share_end) + 1
+          s = s[:share_start] + s[share_end:]
           s = remove_if_block(s, 'if (pendingDirectServer == "live1") {')
           assert "kstream://live1" not in s, "Custom Server 1 scheme remains"
           assert 'Regex("""^/share/[^/]+/?$"""' not in s, "Automatic share routing remains"
