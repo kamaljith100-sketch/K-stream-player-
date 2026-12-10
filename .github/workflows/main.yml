@@ -2241,6 +2241,29 @@ jobs:
           )
           assert provider_guard, "Could not find provider redirect guard"
           indent = provider_guard.group(1)
+          redirect_guard = "\n".join([
+              indent + 'if (pendingDirectServer == "live1" && request?.isForMainFrame == true &&',
+              indent + '    isWebUrl(url) && !isProviderPage(url) && !isTrustedMediaUrl(url) &&',
+              indent + '    !isVideoUrl(url) && !isGoogleDriveDirectDownload(url)) {',
+              indent + '    val targetUri = Uri.parse(url)',
+              indent + '    val targetHost = targetUri.host?.lowercase(Locale.ROOT).orEmpty()',
+              indent + '    val targetPath = targetUri.path.orEmpty()',
+              indent + '    val isSearchRedirect = (',
+              indent + '        ((targetHost == "google.com" || targetHost.endsWith(".google.com")) && targetPath == "/search") ||',
+              indent + '        ((targetHost == "bing.com" || targetHost.endsWith(".bing.com")) && targetPath == "/search") ||',
+              indent + '        ((targetHost == "duckduckgo.com" || targetHost.endsWith(".duckduckgo.com")) && targetPath == "/") ||',
+              indent + '        (targetHost == "search.yahoo.com" && targetPath.startsWith("/search"))',
+              indent + '    )',
+              indent + '    if (isSearchRedirect || isBlockedUrl(url) || directServerHops >= 8) {',
+              indent + '        Toast.makeText(this@BrowserActivity, "Blocked non-media redirect", Toast.LENGTH_SHORT).show()',
+              indent + '        return true',
+              indent + '    }',
+              indent + '    directServerHops += 1',
+              indent + '    return false',
+              indent + '}',
+              ""
+          ])
+          s = s[:provider_guard.start()] + redirect_guard + s[provider_guard.start():]
           old_provider_condition = "!isProviderPage(url) && !isTrustedMediaUrl(url)"
           assert s.count(old_provider_condition) == 1, "Could not find provider navigation condition"
           s = s.replace(old_provider_condition, "!isProviderPage(url) && !isTrustedMediaUrl(url)", 1)
@@ -2268,6 +2291,8 @@ jobs:
           grep -q 'javaScriptCanOpenWindowsAutomatically = false' StreamPlayer/app/src/main/java/com/example/streamplayer/BrowserActivity.kt
           grep -q 'if (!isUserGesture || resultMsg == null) return false' StreamPlayer/app/src/main/java/com/example/streamplayer/BrowserActivity.kt
           grep -q '!isProviderPage(url) && !isTrustedMediaUrl(url)' StreamPlayer/app/src/main/java/com/example/streamplayer/BrowserActivity.kt
+          grep -Fq 'directServerHops >= 8' StreamPlayer/app/src/main/java/com/example/streamplayer/BrowserActivity.kt
+          grep -Fq 'isSearchRedirect' StreamPlayer/app/src/main/java/com/example/streamplayer/BrowserActivity.kt
           grep -q "text.indexOf('fast download')" StreamPlayer/app/src/main/java/com/example/streamplayer/BrowserActivity.kt
           grep -q 'drive.usercontent.google.com' StreamPlayer/app/src/main/java/com/example/streamplayer/BrowserActivity.kt
           grep -q 'kstream://live1' StreamPlayer/app/src/main/java/com/example/streamplayer/BrowserActivity.kt
