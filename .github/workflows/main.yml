@@ -2579,6 +2579,132 @@ jobs:
           grep -q 'INMAX' StreamPlayer/app/src/main/java/com/example/streamplayer/Api.kt
           grep -q 'Api.inMaxCatalog' StreamPlayer/app/src/main/java/com/example/streamplayer/MainActivity.kt
           grep -q 'source = source' StreamPlayer/app/src/main/java/com/example/streamplayer/DetailActivity.kt
+      - name: Cinematic dark redesign
+        run: |
+          python3 - <<'PYCODE'
+          from pathlib import Path
+          import re
+          root = Path("StreamPlayer/app/src/main/java/com/example/streamplayer")
+
+          main = root / "MainActivity.kt"
+          s = main.read_text()
+          for old, new in {
+              'Color.parseColor("#09090C")': 'Color.parseColor("#070A11")',
+              'Color.parseColor("#333238")': 'Color.parseColor("#111A29")',
+              'Color.parseColor("#45434D")': 'Color.parseColor("#2B3A50")',
+              'Color.parseColor("#B7B5C0")': 'Color.parseColor("#9AAAC0")',
+              'Color.parseColor("#12C8E3")': 'Color.parseColor("#61DCE8")',
+              'Color.parseColor("#06212A")': 'Color.parseColor("#04131B")'
+          }.items():
+              assert old in s, f"Main theme token missing: {old}"
+              s = s.replace(old, new)
+          brand_end = "        content.addView(brand, LinearLayout.LayoutParams(match, wrap))"
+          hero = '''
+
+                  val cinematicHero = LinearLayout(this).apply {
+                      orientation = LinearLayout.VERTICAL
+                      setPadding(dp(20), dp(20), dp(20), dp(18))
+                      background = GradientDrawable(GradientDrawable.Orientation.TL_BR,
+                          intArrayOf(Color.parseColor("#1B2940"), Color.parseColor("#111827"), Color.parseColor("#17243A"))).apply {
+                          cornerRadius = dp(24).toFloat()
+                          setStroke(dp(1), Color.parseColor("#344764"))
+                      }
+                  }
+                  cinematicHero.addView(TextView(this).apply {
+                      text = "K-STREAM  •  CINEMA, CURATED"
+                      setTextColor(accent)
+                      textSize = 11f
+                      letterSpacing = 0.12f
+                      setTypeface(typeface, android.graphics.Typeface.BOLD)
+                  }, LinearLayout.LayoutParams(match, wrap))
+                  cinematicHero.addView(TextView(this).apply {
+                      text = "Stories worth\nstaying in for"
+                      setTextColor(Color.WHITE)
+                      textSize = 27f
+                      setLineSpacing(dp(1).toFloat(), 1.02f)
+                      setTypeface(typeface, android.graphics.Typeface.BOLD)
+                      setPadding(0, dp(10), 0, dp(6))
+                  }, LinearLayout.LayoutParams(match, wrap))
+                  cinematicHero.addView(TextView(this).apply {
+                      text = "Find your next film in a collection built for movie nights."
+                      setTextColor(muted)
+                      textSize = 14f
+                      setLineSpacing(dp(3).toFloat(), 1.12f)
+                  }, LinearLayout.LayoutParams(match, wrap))
+                  cinematicHero.addView(actionButton("Browse latest", true) {
+                      selectedLanguage = null
+                      renderLanguageChips()
+                      selectCatalog(0, true)
+                  }, LinearLayout.LayoutParams(wrap, dp(44)).apply { topMargin = dp(16) })
+                  content.addView(cinematicHero, LinearLayout.LayoutParams(match, wrap).apply {
+                      leftMargin = dp(4); rightMargin = dp(4); bottomMargin = dp(18)
+                  })
+          '''
+          assert s.count(brand_end) == 1, "Home hero insertion point missing"
+          s = s.replace(brand_end, brand_end + hero, 1)
+          s = s.replace('background = rounded(card, 18)', 'background = rounded(card, 18, border)', 1)
+          s = s.replace('actionButton("Go", false)', 'actionButton("Search", false)', 1)
+          s = s.replace('LinearLayout.LayoutParams(dp(58), dp(48))', 'LinearLayout.LayoutParams(dp(82), dp(48))', 1)
+          main.write_text(s)
+
+          detail = root / "DetailActivity.kt"
+          s = detail.read_text()
+          s = s.replace('import androidx.lifecycle.lifecycleScope', 'import androidx.lifecycle.lifecycleScope\nimport coil.load', 1)
+          for old, new in {
+              'Color.parseColor("#08090C")': 'Color.parseColor("#070A11")',
+              'Color.parseColor("#303037")': 'Color.parseColor("#111A29")',
+              'Color.parseColor("#45454E")': 'Color.parseColor("#2B3A50")',
+              'Color.parseColor("#BCC0CA")': 'Color.parseColor("#9AAAC0")',
+              'Color.parseColor("#13C8E8")': 'Color.parseColor("#61DCE8")',
+              'Color.parseColor("#06212A")': 'Color.parseColor("#04131B")'
+          }.items():
+              assert old in s, f"Detail theme token missing: {old}"
+              s = s.replace(old, new)
+          old_header = '        val header = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }'
+          new_header = '''        val header = LinearLayout(this).apply {
+                    orientation = LinearLayout.HORIZONTAL
+                    gravity = Gravity.CENTER_VERTICAL
+                    setPadding(dp(14), dp(14), dp(14), dp(14))
+                    background = GradientDrawable(GradientDrawable.Orientation.TL_BR,
+                        intArrayOf(Color.parseColor("#1B2940"), Color.parseColor("#111827"))).apply {
+                        cornerRadius = dp(22).toFloat()
+                        setStroke(dp(1), Color.parseColor("#344764"))
+                    }
+                }
+                val posterUrl = intent.getStringExtra("poster")
+                val poster = ImageView(this).apply {
+                    scaleType = ImageView.ScaleType.CENTER_CROP
+                    contentDescription = "Movie poster"
+                    background = rounded(card, 12, border)
+                    clipToOutline = true
+                    if (!posterUrl.isNullOrBlank()) load(posterUrl)
+                }
+                header.addView(poster, LinearLayout.LayoutParams(dp(86), dp(128)).apply { marginEnd = dp(14) })'''
+          assert s.count(old_header) == 1, "Detail hero header missing"
+          s = s.replace(old_header, new_header, 1)
+          s = s.replace('textSize = 21f', 'textSize = 22f', 1)
+          s = s.replace('background = rounded(accent, 22)', 'background = rounded(Color.parseColor("#D9B66F"), 22)', 1)
+          s = s.replace('bookmark.setTextColor(Color.parseColor("#04131B"))', 'bookmark.setTextColor(Color.parseColor("#17120A"))', 1)
+          s = s.replace('divider = android.graphics.drawable.ColorDrawable(border)', 'divider = android.graphics.drawable.ColorDrawable(bg)', 1)
+          s = s.replace('dividerHeight = dp(1)', 'dividerHeight = dp(10)', 1)
+          s = s.replace('setBackgroundColor(bg)\n                            }', 'background = rounded(card, 14, border)\n                            }', 1)
+          detail.write_text(s)
+
+          browser = root / "BrowserActivity.kt"
+          s = browser.read_text()
+          for old, new in {
+              'private val dark = Color.rgb(11, 13, 16)': 'private val dark = Color.rgb(7, 10, 17)',
+              'private val panel = Color.rgb(23, 26, 32)': 'private val panel = Color.rgb(17, 26, 41)',
+              'private val cyan = Color.rgb(19, 200, 232)': 'private val cyan = Color.rgb(97, 220, 232)',
+              "'body{margin:0;background:#0b0d10;color:#f4f7fb;font:16px Arial,sans-serif;padding:18px}' +": "'body{margin:0;background:radial-gradient(ellipse at 50% -10%,#1b2940 0%,#080d17 58%);color:#f4f7fb;font:16px Arial,sans-serif;padding:18px}' +",
+              "'.empty{color:#aeb8c4;background:#171a20;border-radius:10px;padding:14px}' +": "'.empty{color:#9aaac0;background:#111a29;border:1px solid #2b3a50;border-radius:14px;padding:16px}' +"
+          }.items():
+              assert old in s, f"Browser cinematic token missing: {old[:45]}"
+              s = s.replace(old, new, 1)
+          browser.write_text(s)
+          PYCODE
+          grep -Fq 'Stories worth' StreamPlayer/app/src/main/java/com/example/streamplayer/MainActivity.kt
+          grep -Fq 'Movie poster' StreamPlayer/app/src/main/java/com/example/streamplayer/DetailActivity.kt
       - name: Build
         working-directory: StreamPlayer
         run: gradle assembleDebug --no-daemon
