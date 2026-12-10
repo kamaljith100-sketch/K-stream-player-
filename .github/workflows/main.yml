@@ -2404,6 +2404,38 @@ jobs:
           server_label = 'var text = (a.innerText || a.getAttribute("aria-label") || a.title || "").trim();'
           assert s.count(server_label) == 1, "Could not locate website server labels"
           s = s.replace(server_label, server_label[:-1] + '.replace(/download\s*file\s*\(\s*server\s*\d+\s*\)/ig, "K-Stream");', 1)
+          pb_start = s.index("    private fun pageBrandingScript()")
+          pb_end = s.index("    private fun moviePageCleanerScript()", pb_start)
+          pb = s[pb_start:pb_end]
+          marker = "                if (!parent || /^(SCRIPT|STYLE|NOSCRIPT|TEXTAREA|INPUT)$/i.test(parent.tagName)) return;\n                brand.lastIndex = 0;"
+          branding = r"""                if (!parent || /^(SCRIPT|STYLE|NOSCRIPT|TEXTAREA|INPUT)$/i.test(parent.tagName)) return;
+                var serverMatch = node.nodeValue.match(/download\s*file\s*\(\s*server\s*\d+\s*\)/i);
+                if (serverMatch) {
+                  var fragment = document.createDocumentFragment();
+                  var mark = document.createElement('img');
+                  mark.src = logo;
+                  mark.alt = 'K-Stream Torrent Movies';
+                  mark.title = 'K-Stream Torrent Movies';
+                  mark.style.cssText = 'display:inline-block;width:1.35em;height:1.35em;object-fit:contain;vertical-align:middle;margin:0 .12em';
+                  fragment.appendChild(mark);
+                  fragment.appendChild(document.createTextNode(' K-Stream Torrent Movies'));
+                  node.parentNode.replaceChild(fragment, node);
+                  return;
+                }
+                brand.lastIndex = 0;"""
+          assert pb.count(marker) == 1, "Could not locate website text branding point"
+          pb = pb.replace(marker, branding, 1)
+          s = s[:pb_start] + pb + s[pb_end:]
+
+          rows_start = s.index("            var rows = unique.map(function(x) {")
+          rows_end = s.index('            }).join("");', rows_start) + len('            }).join("");')
+          rows = """            var rows = unique.map(function(x) {
+              var labelHtml = /k-stream/i.test(x.label)
+                ? '<img alt="K-Stream Torrent Movies" style="width:24px;height:24px;vertical-align:middle;margin-right:8px" src="' + kLogo + '"> K-Stream Torrent Movies'
+                : esc(x.label);
+              return '<a class="media-link" href="' + esc(x.url) + '">' + labelHtml + '</a>';
+            }).join("");"""
+          s = s[:rows_start] + rows + s[rows_end:]
           p.write_text(s)
           PYCODE
           grep -Fq 'browser.loadUrl(currentUrl)' StreamPlayer/app/src/main/java/com/example/streamplayer/BrowserActivity.kt
