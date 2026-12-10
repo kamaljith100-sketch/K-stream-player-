@@ -2141,8 +2141,6 @@ jobs:
           s, n = re.subn(r'(?s)private val languageChoices\s*=\s*listOf\(.*?\n\s*\)',
                          lambda _: language, s, count=1, flags=re.S)
           assert n == 1, "Language list replacement point changed"
-          start = s.index('    private fun renderLanguageChips() {')
-          end = s.index('    private fun renderCatalogButtons()', start)
           chips = "\n".join([
               "    private fun renderLanguageChips() {",
               "        if (!::languageRow.isInitialized) return",
@@ -2157,7 +2155,12 @@ jobs:
               "",
               ""
           ])
-          s = s[:start] + chips + s[end:]
+          match_start = re.search(r'(?m)^ *private fun renderLanguageChips\(\) \{', s)
+          match_end = re.search(r'(?m)^ *private fun renderCatalogButtons\(\)', s[match_start.end():]) if match_start else None
+          assert match_start and match_end, "Language chip functions not found"
+          end = match_start.end() + match_end.start()
+          start = match_start.start()
+          s = s[:start] + chips + "\n" + s[end:]
           load_logic = "\n".join([
               '        val inMaxLanguages = setOf("Tamil", "Malayalam", "Telugu", "Kannada", "Hindi", "Multi-Lang")',
               '        val inMaxLanguage = selectedLanguage?.takeIf { it in inMaxLanguages && type == "movie" }',
