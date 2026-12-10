@@ -2193,48 +2193,9 @@ jobs:
           """.trimIndent()
 
           '''
-          fast_helper = '''    private fun dotflixFastDownloadOnlyScript() = """
-              (function() {
-                if (window.__kstreamFastDownloadOnly) return;
-                window.__kstreamFastDownloadOnly = true;
-                var attempts = 0;
-                function normalized(el) {
-                  return (el.getAttribute('aria-label') || el.innerText || el.textContent || el.title || '')
-                    .replace(/\s+/g, ' ').trim().toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
-                }
-                function apply() {
-                  var controls = Array.from(document.querySelectorAll('a[href],[data-href],[data-url],button,[role=button]'));
-                  var fast = controls.find(function(el) {
-                    var r = el.getBoundingClientRect();
-                    return r.width > 0 && r.height > 0 && normalized(el).indexOf('fast download') >= 0;
-                  });
-                  if (!fast) return false;
-                  controls.forEach(function(el) {
-                    var key = normalized(el);
-                    if (el !== fast && /^(direct download|alternate download|direct drive download|g login download)(?: .*)?$/.test(key)) {
-                      el.style.setProperty('display', 'none', 'important');
-                      el.setAttribute('aria-hidden', 'true');
-                    }
-                  });
-                  fast.style.removeProperty('display');
-                  fast.removeAttribute('aria-hidden');
-                  return true;
-                }
-                var timer = setInterval(function() {
-                  if (apply() || attempts++ >= 80) clearInterval(timer);
-                }, 250);
-                new MutationObserver(apply).observe(document.documentElement, {
-                  childList: true, subtree: true, attributes: true,
-                  attributeFilter: ['href','data-href','data-url','aria-label']
-                });
-                apply();
-              })();
-          """.trimIndent()
-          '''
-
           helper_marker = "    private fun showDirectPlayServers() {"
           assert s.count(helper_marker) == 1, "Could not find movie autoplay helper insertion point"
-          s = s.replace(helper_marker, fast_helper + movie_helper + helper_marker, 1)
+          s = s.replace(helper_marker, movie_helper + helper_marker, 1)
           old_direct_play = '''    private fun showDirectPlayServers() {
                   startSelectedServer("sendnow")
               }'''
@@ -2245,9 +2206,9 @@ jobs:
                       directServerHops = 0
                       dotflixFallbackAttempted = false
                       dotflixFallbackPending = true
-                      dotflixWatchPending = true
+                      dotflixWatchPending = false
                       pendingDotflixWatchUrl = null
-                      browser.evaluateJavascript(dotflixFastDownloadOnlyScript(), null)
+                      watchForServerVideo("live1")
                       return
                   }
                   if (!isSupportedMovieSite(target)) {
@@ -2374,8 +2335,6 @@ jobs:
           grep -q 'watchForServerVideo("live1")' StreamPlayer/app/src/main/java/com/example/streamplayer/BrowserActivity.kt
           grep -q 'browser.url.orEmpty()' StreamPlayer/app/src/main/java/com/example/streamplayer/BrowserActivity.kt
           grep -q 'movieDownloadAutoSelectScript' StreamPlayer/app/src/main/java/com/example/streamplayer/BrowserActivity.kt
-          grep -q 'dotflixFastDownloadOnlyScript' StreamPlayer/app/src/main/java/com/example/streamplayer/BrowserActivity.kt
-          grep -q 'fast download' StreamPlayer/app/src/main/java/com/example/streamplayer/BrowserActivity.kt
           grep -Fq 'Regex("""^/share/[^/]+/?$""",' StreamPlayer/app/src/main/java/com/example/streamplayer/BrowserActivity.kt
       - name: Add InMax and Nuvio language catalogs
         run: |
