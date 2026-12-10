@@ -2264,9 +2264,6 @@ jobs:
               ""
           ])
           s = s[:provider_guard.start()] + redirect_guard + s[provider_guard.start():]
-          old_provider_condition = "!isProviderPage(url) && !isTrustedMediaUrl(url)"
-          assert s.count(old_provider_condition) == 1, "Could not find provider navigation condition"
-          s = s.replace(old_provider_condition, "!isProviderPage(url) && !isTrustedMediaUrl(url)", 1)
           gesture_check = "\n".join([
               indent + "val hasUserGesture = android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.N &&",
               indent + "    request?.hasGesture() == true"
