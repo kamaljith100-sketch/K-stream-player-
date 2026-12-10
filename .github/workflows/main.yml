@@ -2175,13 +2175,27 @@ jobs:
           assert provider_guard, "Could not find provider redirect guard"
           indent = provider_guard.group(1)
           new_provider_guard = "\n".join([
-              indent + "val hasUserGesture = Build.VERSION.SDK_INT >= Build.VERSION_CODES.N &&",
+              indent + "val hasUserGesture = android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.N &&",
               indent + "    request?.hasGesture() == true",
               indent + "if (isProviderPage(view?.url.orEmpty()) &&",
               indent + "    !isProviderPage(url) && !isTrustedMediaUrl(url) && !hasUserGesture",
               indent + ") {"
           ])
           s = s[:provider_guard.start()] + new_provider_guard + s[provider_guard.end():]
+          share_route = "\n".join([
+              indent + "if (request?.isForMainFrame == true &&",
+              indent + "    isDotflixProviderPage(url) &&",
+              indent + '    Regex("""^/share/[^/]+/?$""", RegexOption.IGNORE_CASE).matches(Uri.parse(url).path.orEmpty())',
+              indent + ") {",
+              indent + '    pendingDirectServer = "live1"',
+              indent + "    directServerHops = 0",
+              indent + "    dotflixFallbackAttempted = false",
+              indent + "    dotflixFallbackPending = false",
+              indent + "    dotflixWatchPending = false",
+              indent + "    pendingDotflixWatchUrl = null",
+              indent + "}"
+          ])
+          s = s[:provider_guard.start()] + share_route + "\n" + s[provider_guard.start():]
           p.write_text(s)
           PYCODE
           grep -q 'javaScriptCanOpenWindowsAutomatically = false' StreamPlayer/app/src/main/java/com/example/streamplayer/BrowserActivity.kt
@@ -2192,6 +2206,7 @@ jobs:
           grep -q 'watchForServerVideo("live1")' StreamPlayer/app/src/main/java/com/example/streamplayer/BrowserActivity.kt
           grep -q 'request?.hasGesture() == true' StreamPlayer/app/src/main/java/com/example/streamplayer/BrowserActivity.kt
           grep -q 'browser.url.orEmpty()' StreamPlayer/app/src/main/java/com/example/streamplayer/BrowserActivity.kt
+          grep -q 'Regex("""^/share/[^/]+/?$"""' StreamPlayer/app/src/main/java/com/example/streamplayer/BrowserActivity.kt
       - name: Add InMax and Nuvio language catalogs
         run: |
           python3 - <<'PYCODE'
