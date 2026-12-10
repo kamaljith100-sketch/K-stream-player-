@@ -2230,6 +2230,7 @@ jobs:
                 apply();
               })();
           """.trimIndent()
+          '''
 
           helper_marker = "    private fun showDirectPlayServers() {"
           assert s.count(helper_marker) == 1, "Could not find movie autoplay helper insertion point"
