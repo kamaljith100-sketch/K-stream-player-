@@ -2242,7 +2242,7 @@ jobs:
           assert provider_guard, "Could not find provider redirect guard"
           indent = provider_guard.group(1)
           redirect_guard = "\n".join([
-              indent + 'if (pendingDirectServer == "live1" && request?.isForMainFrame == true &&',
+              indent + 'if ((pendingDirectServer == "live1" || dotflixFallbackPending || dotflixWatchPending) && request?.isForMainFrame == true &&',
               indent + '    isWebUrl(url) && !isProviderPage(url) && !isTrustedMediaUrl(url) &&',
               indent + '    !isVideoUrl(url) && !isGoogleDriveDirectDownload(url)) {',
               indent + '    val targetUri = Uri.parse(url)',
@@ -2289,6 +2289,7 @@ jobs:
           grep -q 'if (!isUserGesture || resultMsg == null) return false' StreamPlayer/app/src/main/java/com/example/streamplayer/BrowserActivity.kt
           grep -q '!isProviderPage(url) && !isTrustedMediaUrl(url)' StreamPlayer/app/src/main/java/com/example/streamplayer/BrowserActivity.kt
           grep -Fq 'directServerHops >= 8' StreamPlayer/app/src/main/java/com/example/streamplayer/BrowserActivity.kt
+          grep -Fq 'dotflixFallbackPending || dotflixWatchPending' StreamPlayer/app/src/main/java/com/example/streamplayer/BrowserActivity.kt
           grep -Fq 'isSearchRedirect' StreamPlayer/app/src/main/java/com/example/streamplayer/BrowserActivity.kt
           grep -q "text.indexOf('fast download')" StreamPlayer/app/src/main/java/com/example/streamplayer/BrowserActivity.kt
           grep -q 'drive.usercontent.google.com' StreamPlayer/app/src/main/java/com/example/streamplayer/BrowserActivity.kt
