@@ -2138,7 +2138,7 @@ jobs:
               '        "Korean", "Japanese", "Chinese", "Arabic", "Turkish", "Russian", "Polish", "Dutch"',
               "    ).map { it to it }"
           ])
-          s, n = re.subn(r'    private val languageChoices = listOf\(.*?\n    \)',
+          s, n = re.subn(r'(?s)private val languageChoices\s*=\s*listOf\(.*?\n\s*\)',
                          lambda _: language, s, count=1, flags=re.S)
           assert n == 1, "Language list replacement point changed"
           start = s.index('    private fun renderLanguageChips() {')
@@ -2203,8 +2203,6 @@ jobs:
           s = s.replace('Api.streams(item.type, videoId)', 'Api.streams(item.type, videoId, item.source)', 1)
           s = s.replace('.putExtra("poster", item.poster))',
                         '.putExtra("poster", item.poster)\n            .putExtra("source", item.source))', 1)
-          s = s.replace('val imdb = Api.imdbId(item.type, item.id)',
-                        'val imdb = if (item.source == "inmax") item.id else Api.imdbId(item.type, item.id)', 1)
           main.write_text(s)
 
           detail = root / "DetailActivity.kt"
