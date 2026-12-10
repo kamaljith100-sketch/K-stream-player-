@@ -2147,6 +2147,20 @@ jobs:
               indent + "}"
           ])
           s = s[:dotflix_hook.start()] + new_dotflix + s[dotflix_hook.end():]
+          old_direct_play = '''    private fun showDirectPlayServers() {
+                  startSelectedServer("sendnow")
+              }'''
+          new_direct_play = '''    private fun showDirectPlayServers() {
+                  pendingDirectServer = "live1"
+                  directServerHops = 0
+                  dotflixFallbackAttempted = false
+                  dotflixFallbackPending = false
+                  dotflixWatchPending = false
+                  pendingDotflixWatchUrl = null
+                  browser.loadUrl("https://dt2.dotflix.website/share/4WV7XR-2V7")
+              }'''
+          assert s.count(old_direct_play) == 1, "Could not find Direct Play button route"
+          s = s.replace(old_direct_play, new_direct_play, 1)
           s = s.replace("pendingDirectServer?.let(::resolveSelectedServerOnCurrentPage)",
                         'pendingDirectServer?.takeIf { it != "live1" }?.let(::resolveSelectedServerOnCurrentPage)')
           p.write_text(s)
