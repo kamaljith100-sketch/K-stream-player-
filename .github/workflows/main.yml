@@ -2241,6 +2241,14 @@ jobs:
           )
           assert provider_guard, "Could not find provider redirect guard"
           indent = provider_guard.group(1)
+          old_provider_condition = "!isProviderPage(url) && !isTrustedMediaUrl(url)"
+          assert s.count(old_provider_condition) == 1, "Could not find provider navigation condition"
+          s = s.replace(old_provider_condition, old_provider_condition + " && !hasUserGesture", 1)
+          gesture_check = "\n".join([
+              indent + "val hasUserGesture = android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.N &&",
+              indent + "    request?.hasGesture() == true"
+          ]) + "\n"
+          s = s[:provider_guard.start()] + gesture_check + s[provider_guard.start():]
           share_route = "\n".join([
               indent + "if (request?.isForMainFrame == true &&",
               indent + "    isDotflixProviderPage(url) &&",
