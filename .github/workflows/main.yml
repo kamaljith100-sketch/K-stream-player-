@@ -2374,54 +2374,30 @@ jobs:
           s, n = re.subn(method, replacement, s, count=1)
           assert n == 1, "Could not switch Direct Play to the current website page"
 
-          click_marker = "location.href = 'kstream://live1?url='"
-          pos = s.find(click_marker)
-          assert pos >= 0, "Could not find the custom Server 1 click route"
-          js_start = s.rfind("document.addEventListener('click', function(event) {", 0, pos)
-          js_end = s.find("}, true);", pos)
-          assert js_start >= 0 and js_end >= 0, "Could not isolate the custom Server 1 handler"
-          line_start = s.rfind("\n", 0, js_start) + 1
-          s = s[:line_start] + s[js_end + len("}, true);"):]
+          route = 'location.href = 'kstream://live1?url=''
+          pos = s.find(route)
+          assert pos >= 0, "Could not find custom Server 1 routing"
+          prevent = s.rfind("event.preventDefault();", 0, pos)
+          assert prevent >= 0, "Could not find the custom click interception"
+          token = "event.preventDefault();"
+          s = s[:prevent] + "return;" + s[prevent + len(token):]
 
-          def remove_if_block(text, marker):
-              pos = text.find(marker)
-              assert pos >= 0, f"Missing app-added link route: {marker}"
-              candidates = list(re.finditer(r"(?m)^[ \t]*if\s*\(", text[:pos]))
-              assert candidates, f"Could not find if statement for: {marker}"
-              line_start = candidates[-1].start()
-              brace = text.find("{", pos)
-              assert brace >= 0, f"Missing block start: {marker}"
-              depth = 0
-              for i in range(brace, len(text)):
-                  if text[i] == "{": depth += 1
-                  elif text[i] == "}":
-                      depth -= 1
-                      if depth == 0:
-                          end = i + 1
-                          if end < len(text) and text[end] == "\n": end += 1
-                          return text[:line_start] + text[end:]
-              raise AssertionError(f"Unclosed route block: {marker}")
-
-          s = remove_if_block(s, 'if (url.startsWith("kstream://live1", ignoreCase = true)) {')
           share_marker = 'Regex("""^/share/[^/]+/?$""", RegexOption.IGNORE_CASE)'
           share_pos = s.find(share_marker)
           assert share_pos >= 0, "Could not find the auto-share route"
           share_if = s.rfind("if (request?.isForMainFrame == true &&", 0, share_pos)
-          assert share_if >= 0, "Could not find the start of the auto-share route"
-          share_start = s.rfind("\n", 0, share_if) + 1
-          share_end = s.find("pendingDotflixWatchUrl = null", share_pos)
-          assert share_end >= 0, "Could not find the end of the auto-share route"
-          share_end = s.find("\n", share_end) + 1
-          share_end = s.find("\n", share_end) + 1
-          s = s[:share_start] + s[share_end:]
-          s = remove_if_block(s, 'if (pendingDirectServer == "live1") {')
-          assert "kstream://live1" not in s, "Custom Server 1 scheme remains"
-          assert 'Regex("""^/share/[^/]+/?$"""' not in s, "Automatic share routing remains"
+          assert share_if >= 0, "Could not find the auto-share route condition"
+          share_condition = "if (request?.isForMainFrame == true &&"
+          s = s[:share_if] + s[share_if:].replace(share_condition, "if (false && request?.isForMainFrame == true &&", 1)
+
+          bridge = 'if (url.startsWith("kstream://live1", ignoreCase = true)) {'
+          assert bridge in s, "Could not find custom Server 1 bridge"
+          s = s.replace(bridge, 'if (false && url.startsWith("kstream://live1", ignoreCase = true)) {', 1)
           p.write_text(s)
           PYCODE
           grep -Fq 'browser.loadUrl(currentUrl)' StreamPlayer/app/src/main/java/com/example/streamplayer/BrowserActivity.kt
-          ! grep -Fq 'kstream://live1' StreamPlayer/app/src/main/java/com/example/streamplayer/BrowserActivity.kt
-          ! grep -Fq 'Regex("""^/share/[^/]+/?$"""' StreamPlayer/app/src/main/java/com/example/streamplayer/BrowserActivity.kt
+          grep -Fq 'if (false && url.startsWith("kstream://live1"' StreamPlayer/app/src/main/java/com/example/streamplayer/BrowserActivity.kt
+          grep -Fq 'if (false && request?.isForMainFrame == true &&' StreamPlayer/app/src/main/java/com/example/streamplayer/BrowserActivity.kt
       - name: Add InMax and Nuvio language catalogs
         run: |
           python3 - <<'PYCODE'
