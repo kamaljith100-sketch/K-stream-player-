@@ -2243,7 +2243,7 @@ jobs:
           indent = provider_guard.group(1)
           old_provider_condition = "!isProviderPage(url) && !isTrustedMediaUrl(url)"
           assert s.count(old_provider_condition) == 1, "Could not find provider navigation condition"
-          s = s.replace(old_provider_condition, old_provider_condition + " && !hasUserGesture", 1)
+          s = s.replace(old_provider_condition, "request?.isForMainFrame != true && !isProviderPage(url) && !isTrustedMediaUrl(url)", 1)
           gesture_check = "\n".join([
               indent + "val hasUserGesture = android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.N &&",
               indent + "    request?.hasGesture() == true"
@@ -2267,6 +2267,7 @@ jobs:
           PYCODE
           grep -q 'javaScriptCanOpenWindowsAutomatically = false' StreamPlayer/app/src/main/java/com/example/streamplayer/BrowserActivity.kt
           grep -q 'if (!isUserGesture || resultMsg == null) return false' StreamPlayer/app/src/main/java/com/example/streamplayer/BrowserActivity.kt
+          grep -q 'request?.isForMainFrame != true && !isProviderPage(url)' StreamPlayer/app/src/main/java/com/example/streamplayer/BrowserActivity.kt
           grep -q "text.indexOf('fast download')" StreamPlayer/app/src/main/java/com/example/streamplayer/BrowserActivity.kt
           grep -q 'drive.usercontent.google.com' StreamPlayer/app/src/main/java/com/example/streamplayer/BrowserActivity.kt
           grep -q 'kstream://live1' StreamPlayer/app/src/main/java/com/example/streamplayer/BrowserActivity.kt
