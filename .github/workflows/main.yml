@@ -2151,18 +2151,37 @@ jobs:
                   startSelectedServer("sendnow")
               }'''
           new_direct_play = '''    private fun showDirectPlayServers() {
-                  pendingDirectServer = "live1"
+                  val target = browser.url.orEmpty()
+                  if (!isDotflixProviderPage(target)) {
+                      Toast.makeText(this, "Open a movie link first", Toast.LENGTH_LONG).show()
+                      return
+                  }
+                  pendingDirectServer = null
                   directServerHops = 0
                   dotflixFallbackAttempted = false
-                  dotflixFallbackPending = false
+                  dotflixFallbackPending = true
                   dotflixWatchPending = false
                   pendingDotflixWatchUrl = null
-                  browser.loadUrl("https://dt2.dotflix.website/share/4WV7XR-2V7")
+                  watchForServerVideo("live1")
               }'''
           assert s.count(old_direct_play) == 1, "Could not find Direct Play button route"
           s = s.replace(old_direct_play, new_direct_play, 1)
           s = s.replace("pendingDirectServer?.let(::resolveSelectedServerOnCurrentPage)",
                         'pendingDirectServer?.takeIf { it != "live1" }?.let(::resolveSelectedServerOnCurrentPage)')
+          provider_guard = re.search(
+              r'(?m)^([ \t]*)if \(isProviderPage\(view\?\.url\.orEmpty\(\)\) &&\n[ \t]*!isProviderPage\(url\) && !isTrustedMediaUrl\(url\)\n[ \t]*\) \{',
+              s
+          )
+          assert provider_guard, "Could not find provider redirect guard"
+          indent = provider_guard.group(1)
+          new_provider_guard = "\n".join([
+              indent + "val hasUserGesture = Build.VERSION.SDK_INT >= Build.VERSION_CODES.N &&",
+              indent + "    request?.hasGesture() == true",
+              indent + "if (isProviderPage(view?.url.orEmpty()) &&",
+              indent + "    !isProviderPage(url) && !isTrustedMediaUrl(url) && !hasUserGesture",
+              indent + ") {"
+          ])
+          s = s[:provider_guard.start()] + new_provider_guard + s[provider_guard.end():]
           p.write_text(s)
           PYCODE
           grep -q 'javaScriptCanOpenWindowsAutomatically = false' StreamPlayer/app/src/main/java/com/example/streamplayer/BrowserActivity.kt
@@ -2171,6 +2190,8 @@ jobs:
           grep -q 'drive.usercontent.google.com' StreamPlayer/app/src/main/java/com/example/streamplayer/BrowserActivity.kt
           grep -q 'kstream://live1' StreamPlayer/app/src/main/java/com/example/streamplayer/BrowserActivity.kt
           grep -q 'watchForServerVideo("live1")' StreamPlayer/app/src/main/java/com/example/streamplayer/BrowserActivity.kt
+          grep -q 'request?.hasGesture() == true' StreamPlayer/app/src/main/java/com/example/streamplayer/BrowserActivity.kt
+          grep -q 'browser.url.orEmpty()' StreamPlayer/app/src/main/java/com/example/streamplayer/BrowserActivity.kt
       - name: Add InMax and Nuvio language catalogs
         run: |
           python3 - <<'PYCODE'
