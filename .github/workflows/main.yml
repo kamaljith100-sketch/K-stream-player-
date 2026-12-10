@@ -2147,25 +2147,92 @@ jobs:
               indent + "}"
           ])
           s = s[:dotflix_hook.start()] + new_dotflix + s[dotflix_hook.end():]
+          movie_helper = '''    private fun movieDownloadAutoSelectScript() = """
+              (function() {
+                if (window.__kstreamMovieAutoSelect) return;
+                window.__kstreamMovieAutoSelect = true;
+                var attempts = 0;
+                var expanded = false;
+                var timer;
+                function check() {
+                  if (attempts++ > 80) {
+                    window.__kstreamMovieAutoSelect = false;
+                    clearInterval(timer);
+                    return;
+                  }
+                  var controls = Array.from(document.querySelectorAll('a[href],[data-href],[data-url],button,[role=button]'));
+                  function label(el) {
+                    return (el.innerText || el.textContent || el.getAttribute('aria-label') || el.title || '')
+                      .replace(/\\s+/g, ' ').trim();
+                  }
+                  var server = controls.find(function(el) {
+                    return /download\\s*file\\s*\\(\\s*server\\s*1\\s*\\)/i.test(label(el));
+                  });
+                  if (server) {
+                    window.__kstreamMovieAutoSelect = false;
+                    clearInterval(timer);
+                    server.click();
+                    return;
+                  }
+                  var download = controls.find(function(el) {
+                    return /^download\\s*(?:\\(\\s*\\d+\\s*\\))?/i.test(label(el)) &&
+                      (el.getBoundingClientRect().width > 0 && el.getBoundingClientRect().height > 0);
+                  });
+                  if (download && !expanded) {
+                    expanded = true;
+                    download.click();
+                  }
+                }
+                timer = setInterval(check, 500);
+                new MutationObserver(check).observe(document.documentElement, {
+                  childList: true, subtree: true, attributes: true,
+                  attributeFilter: ['href','data-href','data-url']
+                });
+                check();
+              })();
+          """.trimIndent()
+
+          '''
+          helper_marker = "    private fun showDirectPlayServers() {"
+          assert s.count(helper_marker) == 1, "Could not find movie autoplay helper insertion point"
+          s = s.replace(helper_marker, movie_helper + helper_marker, 1)
           old_direct_play = '''    private fun showDirectPlayServers() {
                   startSelectedServer("sendnow")
               }'''
           new_direct_play = '''    private fun showDirectPlayServers() {
                   val target = browser.url.orEmpty()
-                  if (!isDotflixProviderPage(target)) {
+                  if (isDotflixProviderPage(target)) {
+                      pendingDirectServer = null
+                      directServerHops = 0
+                      dotflixFallbackAttempted = false
+                      dotflixFallbackPending = true
+                      dotflixWatchPending = false
+                      pendingDotflixWatchUrl = null
+                      watchForServerVideo("live1")
+                      return
+                  }
+                  if (!isSupportedMovieSite(target)) {
                       Toast.makeText(this, "Open a movie link first", Toast.LENGTH_LONG).show()
                       return
                   }
-                  pendingDirectServer = null
+                  pendingDirectServer = "live1"
                   directServerHops = 0
                   dotflixFallbackAttempted = false
-                  dotflixFallbackPending = true
+                  dotflixFallbackPending = false
                   dotflixWatchPending = false
                   pendingDotflixWatchUrl = null
-                  watchForServerVideo("live1")
+                  browser.evaluateJavascript(movieDownloadAutoSelectScript(), null)
               }'''
           assert s.count(old_direct_play) == 1, "Could not find Direct Play button route"
           s = s.replace(old_direct_play, new_direct_play, 1)
+          movie_callback = re.search(
+              r'(browser\.evaluateJavascript\(moviePageCleanerScript\(\)\) \{\s*)pendingDirectServer\?\.let\(::resolveSelectedServerOnCurrentPage\)(\s*\})',
+              s
+          )
+          assert movie_callback, "Could not find movie-page completion callback"
+          s = s[:movie_callback.start()] + movie_callback.group(1) + \
+              'if (pendingDirectServer == "live1") browser.evaluateJavascript(movieDownloadAutoSelectScript(), null) else pendingDirectServer?.let(::resolveSelectedServerOnCurrentPage)' + \
+              movie_callback.group(2) + s[movie_callback.end():]
           s = s.replace("pendingDirectServer?.let(::resolveSelectedServerOnCurrentPage)",
                         'pendingDirectServer?.takeIf { it != "live1" }?.let(::resolveSelectedServerOnCurrentPage)')
           provider_guard = re.search(
@@ -2197,6 +2264,7 @@ jobs:
           grep -q 'kstream://live1' StreamPlayer/app/src/main/java/com/example/streamplayer/BrowserActivity.kt
           grep -q 'watchForServerVideo("live1")' StreamPlayer/app/src/main/java/com/example/streamplayer/BrowserActivity.kt
           grep -q 'browser.url.orEmpty()' StreamPlayer/app/src/main/java/com/example/streamplayer/BrowserActivity.kt
+          grep -q 'movieDownloadAutoSelectScript' StreamPlayer/app/src/main/java/com/example/streamplayer/BrowserActivity.kt
           grep -Fq 'Regex("""^/share/[^/]+/?$""",' StreamPlayer/app/src/main/java/com/example/streamplayer/BrowserActivity.kt
       - name: Add InMax and Nuvio language catalogs
         run: |
