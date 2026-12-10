@@ -2393,6 +2393,17 @@ jobs:
           bridge = 'if (url.startsWith("kstream://live1", ignoreCase = true)) {'
           assert bridge in s, "Could not find custom Server 1 bridge"
           s = s.replace(bridge, 'if (false && url.startsWith("kstream://live1", ignoreCase = true)) {', 1)
+          visibility = "if (isMovieDetailPage(pageUrl ?: browser.url.orEmpty())) View.VISIBLE else View.GONE"
+          assert s.count(visibility) == 2, "Could not locate both top-button visibility rules"
+          s = s.replace(visibility, "View.GONE")
+
+          button_guard = "if (document.getElementById('kstream-direct-play')) return;"
+          assert s.count(button_guard) >= 1, "Could not locate the in-page Direct Play button"
+          s = s.replace(button_guard, "return;", 1)
+
+          server_label = 'var text = (a.innerText || a.getAttribute("aria-label") || a.title || "").trim();'
+          assert s.count(server_label) == 1, "Could not locate website server labels"
+          s = s.replace(server_label, server_label[:-1] + '.replace(/download\s*file\s*\(\s*server\s*\d+\s*\)/ig, "K-Stream");', 1)
           p.write_text(s)
           PYCODE
           grep -Fq 'browser.loadUrl(currentUrl)' StreamPlayer/app/src/main/java/com/example/streamplayer/BrowserActivity.kt
