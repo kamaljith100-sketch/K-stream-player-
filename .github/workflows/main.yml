@@ -2078,20 +2078,85 @@ jobs:
         run: |
           python3 - <<'PYCODE'
           from pathlib import Path
+          import re
           p = Path("StreamPlayer/app/src/main/java/com/example/streamplayer/BrowserActivity.kt")
           s = p.read_text()
           old_setting = "settings.javaScriptCanOpenWindowsAutomatically = true"
           new_setting = "settings.javaScriptCanOpenWindowsAutomatically = false"
           old_guard = "                    if (resultMsg == null) return false"
           new_guard = "                    if (!isUserGesture || resultMsg == null) return false"
+          old_fast = "return text.indexOf('direct drive download')>=0&&r.width>0&&r.height>0"
+          new_fast = "return text.indexOf('fast download')>=0&&r.width>0&&r.height>0"
+          old_trusted = '"hubcloud.mov", "drive.google.com", "googleusercontent.com", "gofile.io",'
+          new_trusted = '"hubcloud.mov", "drive.google.com", "drive.usercontent.google.com", "docs.google.com", "googleusercontent.com", "gofile.io",'
           assert s.count(old_setting) == 1, "Expected one automatic-window setting"
           assert s.count(old_guard) == 1, "Expected one popup-window guard"
+          assert s.count(old_fast) == 1, "Expected one Live 1 Direct Drive selector"
+          assert s.count(old_trusted) == 1, "Expected one Google Drive host list"
           s = s.replace(old_setting, new_setting, 1)
           s = s.replace(old_guard, new_guard, 1)
+          s = s.replace(old_fast, new_fast, 1)
+          s = s.replace(old_trusted, new_trusted, 1)
+          handler_marker = "              if (sessionStorage.getItem('kstreamDirectSendNow') === '1') {"
+          handler = """              document.addEventListener('click', function(event) {
+                var el = event.target instanceof Element ? event.target.closest('a[href],[data-href],[data-url]') : null;
+                if (!el) return;
+                var label = (el.innerText || el.getAttribute('aria-label') || el.title || '').replace(/\\s+/g,' ').trim();
+                if (!/download\\s*file\\s*\\(\\s*server\\s*1\\s*\\)/i.test(label)) return;
+                var raw = el.href || el.getAttribute('data-href') || el.getAttribute('data-url') || '';
+                try {
+                  var target = new URL(raw, location.href);
+                  if (target.protocol !== 'https:') return;
+                  event.preventDefault();
+                  event.stopImmediatePropagation();
+                  location.href = 'kstream://live1?url=' + encodeURIComponent(target.href);
+                } catch (_) {}
+              }, true);
+          """
+          assert s.count(handler_marker) == 1, "Could not find server-link routing insertion point"
+          s = s.replace(handler_marker, handler + handler_marker, 1)
+          live1_match = re.search(r'(?s)(val condition = if \(server == "live1"\) \{\s*""").*?(""")', s)
+          assert live1_match, "Could not find Live 1 media condition"
+          media_condition = r'''(/\.(mkv|mp4|webm|mov|m4v|avi|ts|m3u8|mpd)$/i.test(p.pathname))||(p.hostname.toLowerCase()==='drive.usercontent.google.com'&&p.pathname==='/download'&&!!p.searchParams.get('id'))||(p.hostname.toLowerCase()==='drive.google.com'&&((/^\/file\/d\/[^/]+/i.test(p.pathname))||(/^\/(?:open|uc|download)$/i.test(p.pathname)&&!!p.searchParams.get('id'))))'''
+          s = s[:live1_match.start(1)] + live1_match.group(1) + media_condition + s[live1_match.end(2):]
+          old_bridge = '                    if (url == "kstream://choose-direct") {'
+          bridge = """                    if (url.startsWith("kstream://live1", ignoreCase = true)) {
+                        val target = Uri.parse(url).getQueryParameter("url").orEmpty()
+                        if (!target.startsWith("https://", ignoreCase = true) || isBlockedUrl(target)) {
+                            Toast.makeText(this@BrowserActivity, "Live 1 link was not safe", Toast.LENGTH_LONG).show()
+                            return true
+                        }
+                        pendingDirectServer = "live1"
+                        browser.loadUrl(target)
+                        return true
+                    }
+          """
+          assert s.count(old_bridge) == 1, "Could not find Live 1 bridge insertion point"
+          s = s.replace(old_bridge, bridge + old_bridge, 1)
+          dotflix_hook = re.search(r'(?m)^([ \t]*)if \(isDotflixProviderPage\(url\)\) \{\n[ \t]*installDotflixWatchRouter\(\)\n[ \t]*\}', s)
+          assert dotflix_hook, "Could not find Dotflix page hook"
+          indent = dotflix_hook.group(1)
+          new_dotflix = "\n".join([
+              indent + "if (isDotflixProviderPage(url)) {",
+              indent + "    installDotflixWatchRouter()",
+              indent + '    if (pendingDirectServer == "live1") {',
+              indent + '        pendingDirectServer = null',
+              indent + '        dotflixFallbackPending = true',
+              indent + '        watchForServerVideo("live1")',
+              indent + "    }",
+              indent + "}"
+          ])
+          s = s[:dotflix_hook.start()] + new_dotflix + s[dotflix_hook.end():]
+          s = s.replace("pendingDirectServer?.let(::resolveSelectedServerOnCurrentPage)",
+                        'pendingDirectServer?.takeIf { it != "live1" }?.let(::resolveSelectedServerOnCurrentPage)')
           p.write_text(s)
           PYCODE
           grep -q 'javaScriptCanOpenWindowsAutomatically = false' StreamPlayer/app/src/main/java/com/example/streamplayer/BrowserActivity.kt
           grep -q 'if (!isUserGesture || resultMsg == null) return false' StreamPlayer/app/src/main/java/com/example/streamplayer/BrowserActivity.kt
+          grep -q "text.indexOf('fast download')" StreamPlayer/app/src/main/java/com/example/streamplayer/BrowserActivity.kt
+          grep -q 'drive.usercontent.google.com' StreamPlayer/app/src/main/java/com/example/streamplayer/BrowserActivity.kt
+          grep -q 'kstream://live1' StreamPlayer/app/src/main/java/com/example/streamplayer/BrowserActivity.kt
+          grep -q 'watchForServerVideo("live1")' StreamPlayer/app/src/main/java/com/example/streamplayer/BrowserActivity.kt
       - name: Add InMax and Nuvio language catalogs
         run: |
           python3 - <<'PYCODE'
