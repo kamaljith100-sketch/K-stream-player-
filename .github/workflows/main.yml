@@ -2100,34 +2100,28 @@ jobs:
           root = Path("StreamPlayer/app/src/main/java/com/example/streamplayer")
           api = root / "Api.kt"
           s = api.read_text()
-          old = '    val releaseInfo: String? = null\n)'
-          new = '    val releaseInfo: String? = null,\n    val source: String = "nuvio"\n)'
-          assert s.count(old) == 1, "Meta source field insertion point changed"
-          s = s.replace(old, new, 1)
+          assert s.count('    val releaseInfo: String? = null') == 1
+          s = s.replace('    val releaseInfo: String? = null',
+                        '    val releaseInfo: String? = null,\n    val source: String = "nuvio"', 1)
           s = s.replace('    const val CATALOG = "https://catalog.nuvio.tv"\n',
                         '    const val CATALOG = "https://catalog.nuvio.tv"\n    const val INMAX = "https://inmax-tmv.onrender.com"\n', 1)
           marker = '    /** Torrentio-ക്ക് IMDb id (tt...) വേണം.'
-          method = '''
-              /** InMax catalog genres exposed by its manifest. This addon lists movies only. */
-              fun inMaxCatalog(language: String): List<Meta> {
-                  val genre = URLEncoder.encode(language, "UTF-8").replace("+", "%20")
-                  val arr = getJson("$INMAX/catalog/movie/tamilmv-now/genre=$genre.json").optJSONArray("metas")
-                      ?: return emptyList()
-                  return (0 until arr.length()).map { index ->
-                      val item = arr.getJSONObject(index)
-                      Meta(
-                          item.getString("id"),
-                          "movie",
-                          item.optString("name"),
-                          item.optString("poster").ifBlank { null },
-                          item.optString("releaseInfo").ifBlank { null },
-                          "inmax"
-                      )
-                  }
-              }
-
-          '''
-          assert s.count(marker) == 1, "Could not find Api insertion point"
+          method = "\n".join([
+              "    /** InMax catalog genres exposed by its manifest; movie catalog only. */",
+              "    fun inMaxCatalog(language: String): List<Meta> {",
+              '        val genre = URLEncoder.encode(language, "UTF-8").replace("+", "%20")',
+              '        val arr = getJson("$INMAX/catalog/movie/tamilmv-now/genre=$genre.json").optJSONArray("metas")',
+              "            ?: return emptyList()",
+              "        return (0 until arr.length()).map { index ->",
+              "            val item = arr.getJSONObject(index)",
+              "            Meta(item.getString(\"id\"), \"movie\", item.optString(\"name\"),",
+              "                item.optString(\"poster\").ifBlank { null },",
+              "                item.optString(\"releaseInfo\").ifBlank { null }, \"inmax\")",
+              "        }",
+              "    }",
+              ""
+          ])
+          assert s.count(marker) == 1
           s = s.replace(marker, method + marker, 1)
           s = s.replace('fun streams(type: String, videoId: String): List<StreamItem> {',
                         'fun streams(type: String, videoId: String, source: String = "torrentio"): List<StreamItem> {', 1)
@@ -2137,92 +2131,80 @@ jobs:
 
           main = root / "MainActivity.kt"
           s = main.read_text()
-          old = '''    private val languageChoices = listOf(
-        "Malayalam" to "Malayalam",
-        "Tamil" to "Tamil",
-        "Telugu" to "Telugu",
-        "Hindi" to "Hindi",
-        "Kannada" to "Kannada",
-        "English" to "English"
-    )'''
-          new = '''    private val languageChoices = listOf(
-        "Malayalam", "Tamil", "Telugu", "Kannada", "Hindi", "Multi-Lang",
-        "English", "Spanish", "French", "German", "Italian", "Portuguese",
-        "Korean", "Japanese", "Chinese", "Arabic", "Turkish", "Russian", "Polish", "Dutch"
-    ).map { it to it }'''
-          assert s.count(old) == 1, "Language list replacement point changed"
-          s = s.replace(old, new, 1)
+          language = "\n".join([
+              "    private val languageChoices = listOf(",
+              '        "Malayalam", "Tamil", "Telugu", "Kannada", "Hindi", "Multi-Lang",',
+              '        "English", "Spanish", "French", "German", "Italian", "Portuguese",',
+              '        "Korean", "Japanese", "Chinese", "Arabic", "Turkish", "Russian", "Polish", "Dutch"',
+              "    ).map { it to it }"
+          ])
+          s, n = re.subn(r'    private val languageChoices = listOf\(.*?\n    \)',
+                         lambda _: language, s, count=1, flags=re.S)
+          assert n == 1, "Language list replacement point changed"
           start = s.index('    private fun renderLanguageChips() {')
           end = s.index('    private fun renderCatalogButtons()', start)
-          s = s[:start] + '''    private fun renderLanguageChips() {
-        if (!::languageRow.isInitialized) return
-        addActionRows(languageRow, languageChoices.map { (language, label) ->
-            Triple(label, language == selectedLanguage) {
-                selectedLanguage = if (selectedLanguage == language) null else language
-                renderLanguageChips()
-                load(search.text.toString(), true)
-            }
-        })
-    }
-
-''' + s[end:]
-          old = '''        selectedLanguage?.let { language ->
-            val series = type == "series"
-            if (language == "English" || language == "Hindi") {
-                if (searchQuery == null) {
-                    catalog = if (series) "series-by-language" else "movies-by-language"
-                    languageFilter = language
-                } else {
-                    catalog = if (series) "popular-series" else "popular-movies"
-                    searchQuery = "$language $searchQuery"
-                }
-            } else {
-                catalog = if (series) "popular-series" else "popular-movies"
-                searchQuery = listOfNotNull(language, searchQuery).joinToString(" ")
-            }
-        } ?: run {
-            if (searchQuery != null) {
-                catalog = if (type == "series") "popular-series" else "popular-movies"
-            }
-        }'''
-          new = '''        val inMaxLanguages = setOf("Tamil", "Malayalam", "Telugu", "Kannada", "Hindi", "Multi-Lang")
-        val inMaxLanguage = selectedLanguage?.takeIf { it in inMaxLanguages && type == "movie" }
-        selectedLanguage?.let { language ->
-            val series = type == "series"
-            if (inMaxLanguage != null) {
-                catalog = "tamilmv-now"
-                languageFilter = language
-            } else if (language != "Multi-Lang") {
-                if (searchQuery == null) {
-                    catalog = if (series) "series-by-language" else "movies-by-language"
-                    languageFilter = language
-                } else {
-                    catalog = if (series) "popular-series" else "popular-movies"
-                    searchQuery = "$language $searchQuery"
-                }
-            }
-        } ?: run {
-            if (searchQuery != null) {
-                catalog = if (type == "series") "popular-series" else "popular-movies"
-            }
-        }'''
-          assert s.count(old) == 1, "Language routing block changed"
-          s = s.replace(old, new, 1)
-          old = '''                               Api.catalog(type, catalog, searchQuery, languageFilter)
-                                   .sortedByDescending { releaseYear(it.releaseInfo) }'''
-          new = '''                               val fetched = if (inMaxLanguage != null) {
-                                   Api.inMaxCatalog(inMaxLanguage)
-                               } else {
-                                   Api.catalog(type, catalog, searchQuery, languageFilter)
-                               }
-                               fetched.filter { searchQuery.isNullOrBlank() || it.name.contains(searchQuery, true) }
-                                   .sortedByDescending { releaseYear(it.releaseInfo) }'''
-          assert s.count(old) == 1, "Catalog load insertion point changed"
-          s = s.replace(old, new, 1)
+          chips = "\n".join([
+              "    private fun renderLanguageChips() {",
+              "        if (!::languageRow.isInitialized) return",
+              "        addActionRows(languageRow, languageChoices.map { (language, label) ->",
+              "            Triple(label, language == selectedLanguage) {",
+              "                selectedLanguage = if (selectedLanguage == language) null else language",
+              "                renderLanguageChips()",
+              "                load(search.text.toString(), true)",
+              "            }",
+              "        })",
+              "    }",
+              "",
+              ""
+          ])
+          s = s[:start] + chips + s[end:]
+          load_logic = "\n".join([
+              '        val inMaxLanguages = setOf("Tamil", "Malayalam", "Telugu", "Kannada", "Hindi", "Multi-Lang")',
+              '        val inMaxLanguage = selectedLanguage?.takeIf { it in inMaxLanguages && type == "movie" }',
+              "        selectedLanguage?.let { language ->",
+              '            val series = type == "series"',
+              "            if (inMaxLanguage != null) {",
+              '                catalog = "tamilmv-now"',
+              "                languageFilter = language",
+              '            } else if (language != "Multi-Lang") {',
+              "                if (searchQuery == null) {",
+              '                    catalog = if (series) "series-by-language" else "movies-by-language"',
+              "                    languageFilter = language",
+              "                } else {",
+              '                    catalog = if (series) "popular-series" else "popular-movies"',
+              '                    searchQuery = "$language $searchQuery"',
+              "                }",
+              "            }",
+              "        } ?: run {",
+              "            if (searchQuery != null) {",
+              '                catalog = if (type == "series") "popular-series" else "popular-movies"',
+              "            }",
+              "        }"
+          ])
+          pattern = r'        selectedLanguage\?\.let \{ language ->.*?        \} \?: run \{.*?        \}'
+          s, n = re.subn(pattern, lambda _: load_logic, s, count=1, flags=re.S)
+          assert n == 1, "Language routing block changed"
+          pattern = r'(?m)^(\s*)Api\.catalog\(type, catalog, searchQuery, languageFilter\)\n\s*\.sortedByDescending \{ releaseYear\(it\.releaseInfo\) \}'
+          def replace_catalog(match):
+              indent = match.group(1)
+              return "\n".join([
+                  indent + "val fetched = if (inMaxLanguage != null) {",
+                  indent + "    Api.inMaxCatalog(inMaxLanguage)",
+                  indent + "} else {",
+                  indent + "    Api.catalog(type, catalog, searchQuery, languageFilter)",
+                  indent + "}",
+                  indent + "fetched.filter { searchQuery.isNullOrBlank() || it.name.contains(searchQuery, true) }",
+                  indent + "    .sortedByDescending { releaseYear(it.releaseInfo) }"
+              ])
+          s, n = re.subn(pattern, replace_catalog, s, count=1)
+          assert n == 1, "Catalog load insertion point changed"
           s = s.replace('val imdb = Api.imdbId(item.type, item.id)',
                         'val imdb = if (item.source == "inmax") item.id else Api.imdbId(item.type, item.id)', 1)
           s = s.replace('Api.streams(item.type, videoId)', 'Api.streams(item.type, videoId, item.source)', 1)
-          s = s.replace('.putExtra("poster", item.poster))', '.putExtra("poster", item.poster)\n            .putExtra("source", item.source))', 1)
+          s = s.replace('.putExtra("poster", item.poster))',
+                        '.putExtra("poster", item.poster)\n            .putExtra("source", item.source))', 1)
+          s = s.replace('val imdb = Api.imdbId(item.type, item.id)',
+                        'val imdb = if (item.source == "inmax") item.id else Api.imdbId(item.type, item.id)', 1)
           main.write_text(s)
 
           detail = root / "DetailActivity.kt"
