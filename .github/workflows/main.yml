@@ -2336,6 +2336,27 @@ jobs:
           grep -q 'browser.url.orEmpty()' StreamPlayer/app/src/main/java/com/example/streamplayer/BrowserActivity.kt
           grep -q 'movieDownloadAutoSelectScript' StreamPlayer/app/src/main/java/com/example/streamplayer/BrowserActivity.kt
           grep -Fq 'Regex("""^/share/[^/]+/?$""",' StreamPlayer/app/src/main/java/com/example/streamplayer/BrowserActivity.kt
+      - name: Restore website ad and link behavior
+        run: |
+          python3 - <<'PYCODE'
+          from pathlib import Path
+          import re
+          p = Path("StreamPlayer/app/src/main/java/com/example/streamplayer/BrowserActivity.kt")
+          s = p.read_text()
+          s, n = re.subn(r'(?s)private fun isBlockedUrl\(value: String\): Boolean \{.*?\n    \}',
+                         'private fun isBlockedUrl(value: String): Boolean = false', s, count=1)
+          assert n == 1, "Could not disable ad URL filtering"
+          s = s.replace('private val blockedAdHosts = setOf(', 'private val blockedAdHosts = emptySet<String>() // Website links and ads are not filtered\n    private val unusedBlockedAdHosts = setOf(', 1)
+          redirect = 'if ((pendingDirectServer == "live1" || dotflixFallbackPending || dotflixWatchPending) && request?.isForMainFrame == true &&'
+          assert s.count(redirect) == 1, "Could not find non-media redirect guard"
+          s = s.replace(redirect, 'if (false && (pendingDirectServer == "live1" || dotflixFallbackPending || dotflixWatchPending) && request?.isForMainFrame == true &&', 1)
+          provider = 'if (request?.isForMainFrame == true && !hasUserGesture && isProviderPage(view?.url.orEmpty()) &&'
+          assert s.count(provider) == 1, "Could not find provider redirect guard"
+          s = s.replace(provider, 'if (false && request?.isForMainFrame == true && !hasUserGesture && isProviderPage(view?.url.orEmpty()) &&', 1)
+          p.write_text(s)
+          PYCODE
+          grep -Fq 'private fun isBlockedUrl(value: String): Boolean = false' StreamPlayer/app/src/main/java/com/example/streamplayer/BrowserActivity.kt
+          grep -Fq 'if (false && request?.isForMainFrame == true' StreamPlayer/app/src/main/java/com/example/streamplayer/BrowserActivity.kt
       - name: Add InMax and Nuvio language catalogs
         run: |
           python3 - <<'PYCODE'
