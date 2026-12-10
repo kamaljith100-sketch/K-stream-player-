@@ -2196,7 +2196,7 @@ jobs:
                   indent + "} else {",
                   indent + "    Api.catalog(type, catalog, searchQuery, languageFilter)",
                   indent + "}",
-                  indent + "fetched.filter { searchQuery.isNullOrBlank() || it.name.contains(searchQuery, true) }",
+                  indent + "fetched.filter { titleQuery.isBlank() || it.name.contains(titleQuery, true) }",
                   indent + "    .sortedByDescending { releaseYear(it.releaseInfo) }"
               ])
           s, n = re.subn(pattern, replace_catalog, s, count=1)
@@ -2204,6 +2204,8 @@ jobs:
           s = s.replace('val imdb = Api.imdbId(item.type, item.id)',
                         'val imdb = if (item.source == "inmax") item.id else Api.imdbId(item.type, item.id)', 1)
           s = s.replace('Api.streams(item.type, videoId)', 'Api.streams(item.type, videoId, item.source)', 1)
+          s = s.replace('loadingJob = lifecycleScope.launch {',
+                        'val titleQuery = searchQuery.orEmpty()\n                    loadingJob = lifecycleScope.launch {', 1)
           s = s.replace('.putExtra("poster", item.poster))',
                         '.putExtra("poster", item.poster)\n            .putExtra("source", item.source))', 1)
           main.write_text(s)
