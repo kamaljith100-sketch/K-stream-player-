@@ -2374,7 +2374,7 @@ jobs:
           s, n = re.subn(method, replacement, s, count=1)
           assert n == 1, "Could not switch Direct Play to the current website page"
 
-          route = 'location.href = 'kstream://live1?url=''
+          route = "location.href = 'kstream://live1?url='"
           pos = s.find(route)
           assert pos >= 0, "Could not find custom Server 1 routing"
           prevent = s.rfind("event.preventDefault();", 0, pos)
